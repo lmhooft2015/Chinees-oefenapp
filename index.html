@@ -980,7 +980,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-48";
+const APP_V="v6-49";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1005,7 +1005,7 @@ function diagEvent(s){
 }
 // ── SUPABASE-ACCOUNT (voor de geïnstalleerde app buiten claude.ai) ───────────
 // Slapend zolang SUPA.url leeg is. Zelfde cloudRef-contract als de Claude-opslag.
-const SUPA={url:"",key:""};/*SUPA_CONF*/
+const SUPA={url:"https://iyopmrrdsoezloabooyb.supabase.co",key:"sb_publishable_jx58zq_2GDYZCf8TkPOVNg_f5caxF5j"};/*SUPA_CONF*/
 function supaSessLees(){
   try{ const r=localStorage.getItem("vocab_supa_sess"); return r?JSON.parse(r):null; }catch(e){ return null; }
 }
