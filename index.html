@@ -570,7 +570,18 @@
       <p class="modal-text">Kopieer deze code en bewaar hem in je notities. Je kunt hem plakken als je bakje kwijtraakt.</p>
       <div id="export-code"></div>
       <button id="copy-btn" onclick="copyCode()">📋 Kopieer code</button>
-      <div id="modal-code-count"></div>
+      <div id="supa-sec" style="display:none;border-top:1px solid var(--border);margin-top:14px;padding-top:12px">
+    <div class="modal-text">☁️ <b>Account-opslag</b> — log in en je bakjes, schrijffouten en zinnen reizen automatisch mee naar elke telefoon.</div>
+    <input id="supa-email" class="form-inp" type="email" placeholder="e-mailadres" autocomplete="email" style="margin-bottom:7px">
+    <input id="supa-pass" class="form-inp" type="password" placeholder="wachtwoord" autocomplete="current-password" style="margin-bottom:9px">
+    <div class="form-actions">
+      <button id="supa-login-btn" class="btn-primary" style="flex:2">Inloggen</button>
+      <button id="supa-nieuw-btn" class="btn-sm" style="flex:1">Account maken</button>
+    </div>
+    <button id="supa-uit-btn" class="btn-sm" style="display:none;width:100%;margin-top:4px">Uitloggen</button>
+    <div class="modal-text" id="supa-status" style="margin-top:8px;margin-bottom:0"></div>
+  </div>
+  <div id="modal-code-count"></div>
       <button id="dl-btn" onclick="downloadOffline()" style="display:none">✈️ Vliegtuig-versie opslaan (werkt zonder internet)</button>
     </div>
     <div id="import-section">
@@ -969,7 +980,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-47";
+const APP_V="v6-48";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -992,6 +1003,170 @@ function diagEvent(s){
       events:diagEvents}).catch(function(){});
   }catch(e){}
 }
+// ── SUPABASE-ACCOUNT (voor de geïnstalleerde app buiten claude.ai) ───────────
+// Slapend zolang SUPA.url leeg is. Zelfde cloudRef-contract als de Claude-opslag.
+const SUPA={url:"",key:""};/*SUPA_CONF*/
+function supaSessLees(){
+  try{ const r=localStorage.getItem("vocab_supa_sess"); return r?JSON.parse(r):null; }catch(e){ return null; }
+}
+function supaSessBewaar(j){
+  try{
+    if(!j){ localStorage.removeItem("vocab_supa_sess"); return; }
+    const u=j.user||{};
+    localStorage.setItem("vocab_supa_sess", JSON.stringify({
+      access_token:j.access_token, refresh_token:j.refresh_token,
+      uid:u.id||(supaSessLees()||{}).uid||"", email:u.email||(supaSessLees()||{}).email||"",
+      exp:Math.floor(Date.now()/1000)+((j.expires_in||3600)-60)
+    }));
+  }catch(e){}
+}
+async function supaVernieuw(){
+  const sess=supaSessLees();
+  if(!sess||!sess.refresh_token) return false;
+  try{
+    const r=await fetch(SUPA.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",
+      headers:{apikey:SUPA.key,"Content-Type":"application/json"},
+      body:JSON.stringify({refresh_token:sess.refresh_token})});
+    if(!r.ok) return false;
+    supaSessBewaar(await r.json());
+    return true;
+  }catch(e){ return false; }
+}
+async function supaFetch(pad, opt, retryOp){
+  opt=opt||{};
+  const sess=supaSessLees();
+  if(sess&&sess.exp&&Math.floor(Date.now()/1000)>sess.exp) await supaVernieuw();
+  const s2=supaSessLees();
+  const hdr=Object.assign({apikey:SUPA.key,"Content-Type":"application/json"}, opt.headers||{});
+  if(s2&&s2.access_token) hdr.Authorization="Bearer "+s2.access_token;
+  const r=await fetch(SUPA.url+pad, {method:opt.method||"GET", headers:hdr, body:opt.body});
+  if(r.status===401&&retryOp!==false&&s2&&s2.refresh_token){
+    if(await supaVernieuw()) return supaFetch(pad, opt, false);
+  }
+  return r;
+}
+function maakSupaRef(){
+  return {
+    soort:"supa",
+    async get(){
+      const sess=supaSessLees();
+      if(!sess||!sess.uid) return {exists:false, data:function(){return null;}};
+      const r=await supaFetch("/rest/v1/vocab?select=data&user_id=eq."+encodeURIComponent(sess.uid));
+      if(!r.ok) throw new Error("lezen mislukt ("+r.status+")");
+      const rows=await r.json();
+      const d=rows&&rows[0]&&rows[0].data;
+      return {exists:!!d, data:function(){return d;}};
+    },
+    async set(obj){
+      const sess=supaSessLees();
+      if(!sess||!sess.uid) throw new Error("niet ingelogd");
+      const r=await supaFetch("/rest/v1/vocab?on_conflict=user_id",{method:"POST",
+        headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+        body:JSON.stringify({user_id:sess.uid, data:obj})});
+      if(!r.ok) throw new Error("opslaan mislukt ("+r.status+")");
+    }
+  };
+}
+function supaActief(){ return !!(SUPA.url&&SUPA.key)&&!(window.claude&&window.claude.use); }
+async function supaStart(){
+  if(!supaActief()){ zetCloudStatus("niet beschikbaar (offline versie)"); return; }
+  supaUiUpdate();
+  const sess=supaSessLees();
+  if(!sess||!sess.refresh_token){ zetCloudStatus("niet ingelogd — open 📋 om in te loggen"); return; }
+  try{
+    cloudRef=maakSupaRef();
+    await verwerkEersteSnap();
+  }catch(e){ zetCloudStatus("⚠️ verbinding mislukt"); }
+  supaUiUpdate();
+}
+async function supaLogin(email, pw, nieuw){
+  const pad=nieuw?"/auth/v1/signup":"/auth/v1/token?grant_type=password";
+  const r=await fetch(SUPA.url+pad,{method:"POST",
+    headers:{apikey:SUPA.key,"Content-Type":"application/json"},
+    body:JSON.stringify({email:email,password:pw})});
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok){
+    const m=(j&&(j.msg||j.message||j.error_description))||("fout "+r.status);
+    throw new Error(m);
+  }
+  const sessJ=j.access_token?j:(j.session||null);
+  if(!sessJ||!sessJ.access_token){
+    return "bevestig";   // account gemaakt, e-mailbevestiging vereist
+  }
+  if(!sessJ.user&&j.user) sessJ.user=j.user;
+  supaSessBewaar(sessJ);
+  cloudRef=maakSupaRef();
+  await verwerkEersteSnap();
+  supaUiUpdate();
+  return "ok";
+}
+function supaUit(){
+  supaSessBewaar(null);
+  if(cloudRef&&cloudRef.soort==="supa") cloudRef=null;
+  zetCloudStatus("niet ingelogd — open 📋 om in te loggen");
+  supaUiUpdate();
+}
+function supaUiUpdate(){
+  const sec=document.getElementById("supa-sec");
+  if(!sec) return;
+  const sess=supaSessLees();
+  const inlog=!!(sess&&sess.refresh_token);
+  const st=document.getElementById("supa-status");
+  if(st) st.textContent=inlog?("Ingelogd als "+(sess.email||"account")+" — voortgang reist mee."):"";
+  ["supa-email","supa-pass"].forEach(function(id){ const el=document.getElementById(id); if(el) el.style.display=inlog?"none":""; });
+  const k1=document.getElementById("supa-login-btn"), k2=document.getElementById("supa-nieuw-btn"), k3=document.getElementById("supa-uit-btn");
+  if(k1&&k1.parentElement&&k1.parentElement.style) k1.parentElement.style.display=inlog?"none":"flex";
+  if(k3) k3.style.display=inlog?"":"none";
+}
+// Zinnen en schrijffouten meenemen in de account-kopie
+function zinnenAdopteer(z){
+  if(!z||!z.items||!z.items.length) return;
+  if(typeof znRoot!=="undefined"&&znRoot) return;   // 💬-tab al open: niet onder zijn voeten wisselen
+  try{
+    let lokT=0;
+    const lr=localStorage.getItem("zinnen");
+    if(lr){ const l=JSON.parse(lr); lokT=(l&&l.t)||0; }
+    if((z.t||0)>lokT) localStorage.setItem("zinnen", JSON.stringify(z));
+  }catch(e){}
+}
+function sfUnion(a){
+  if(!Array.isArray(a)||!a.length) return;
+  try{
+    let n=0;
+    a.forEach(function(h){ if(!schrFouten.has(h)){ schrFouten.add(h); n++; } });
+    if(n) bewaarSchrijfFouten();
+  }catch(e){}
+}
+// Eerste keer verbinden (Claude-opslag of Supabase): account-kopie overnemen of bijwerken
+async function verwerkEersteSnap(){
+  const snap=await cloudRef.get();
+  const remote=(snap&&snap.exists)?snap.data():null;
+  const localT=parseInt(localStorage.getItem("vocab_offline_t")||"0",10)||0;
+  if(remote&&Array.isArray(remote.words)&&remote.words.length&&!touchedSinceLoad&&(wasFresh||(remote.t||0)>localT)){
+    // Account-versie is actueler (of deze browser was leeg): neem over (als schrijfbare kopieën)
+    const m=mergeStored(remote.words.map(w=>Object.assign({},w)));
+    words=m.list;
+    lastCloudT=remote.t||0;
+    pendingSave=false;
+    charsUnion(remote.chars);
+    zinnenAdopteer(remote.zinnen);
+    sfUnion(remote.sf);
+    try{
+      localStorage.setItem("vocab_offline", JSON.stringify(words));
+      localStorage.setItem("vocab_offline_t", String(remote.t||Date.now()));
+    }catch(e){}
+    buildDeck(); renderBank(); updateHeader();
+  } else {
+    lastCloudT=(remote&&remote.t)||0;
+    charsUnion(remote&&remote.chars);
+    zinnenAdopteer(remote&&remote.zinnen);
+    sfUnion(remote&&remote.sf);
+    pendingSave=true;  // lokaal is leidend: account-kopie bijwerken
+    planCloudSave();
+  }
+  zetCloudStatus("✓ verbonden");
+}
+
 function planCloudSave(){
   if(!cloudRef) return;
   clearTimeout(cloudTimer);
@@ -1006,7 +1181,10 @@ async function doCloudSave(){
   const t=Date.now();
   const payload=words.map(w=>Object.assign({},w));  // bevroren kopie van dit moment
   try{
-    await cloudRef.set({words:payload, t:t, chars:Array.from(charsKnown)});
+    const payloadDoc={words:payload, t:t, chars:Array.from(charsKnown)};
+    try{ const zr=localStorage.getItem("zinnen"); if(zr){ const z=JSON.parse(zr); if(z&&z.items&&z.items.length) payloadDoc.zinnen=z; } }catch(ez){}
+    try{ payloadDoc.sf=Array.from(schrFouten); }catch(es){}
+    await cloudRef.set(payloadDoc);
     lastCloudT=t;
     const d=new Date(t);
     zetCloudStatus("opgeslagen "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)+":"+("0"+d.getSeconds()).slice(-2));
@@ -1028,6 +1206,8 @@ async function syncFromCloud(){
     const eigen=words;                    // huidige staat vóór overname
     words=m.list; lastCloudT=remote.t||0;
     charsUnion(remote.chars);
+    zinnenAdopteer(remote.zinnen);
+    sfUnion(remote.sf);
     // Eigen aanrakingen van deze sessie winnen van de binnengekomen kopie
     let overlay=0;
     touchedIds.forEach(id=>{
@@ -1047,7 +1227,7 @@ async function syncFromCloud(){
 }
 async function initCloud(){
   try{
-    if(!window.claude||!window.claude.use){ zetCloudStatus("niet beschikbaar (offline versie)"); return; }
+    if(!window.claude||!window.claude.use){ await supaStart(); return; }
     const db=await window.claude.use("db");
     const user=await window.claude.use("user");
     if(!db||!user){ zetCloudStatus("❌ geen toestemming voor opslag"); return; }
@@ -1055,28 +1235,7 @@ async function initCloud(){
     if(!id){ zetCloudStatus("❌ niet ingelogd"); return; }
     cloudRef=db.collection("data/users/"+id).doc("vocab");
     try{ diagRef=db.collection("diag").doc(String(id)); diagUa=(navigator.userAgent||"").slice(0,120); }catch(e){}
-    const snap=await cloudRef.get();
-    const remote=(snap&&snap.exists)?snap.data():null;
-    const localT=parseInt(localStorage.getItem("vocab_offline_t")||"0",10)||0;
-    if(remote&&Array.isArray(remote.words)&&remote.words.length&&!touchedSinceLoad&&(wasFresh||(remote.t||0)>localT)){
-      // Account-versie is actueler (of deze browser was leeg): neem over (als schrijfbare kopieën)
-      const m=mergeStored(remote.words.map(w=>Object.assign({},w)));
-      words=m.list;
-      lastCloudT=remote.t||0;
-      pendingSave=false;
-      charsUnion(remote.chars);
-      try{
-        localStorage.setItem("vocab_offline", JSON.stringify(words));
-        localStorage.setItem("vocab_offline_t", String(remote.t||Date.now()));
-      }catch(e){}
-      buildDeck(); renderBank(); updateHeader();
-    } else {
-      lastCloudT=(remote&&remote.t)||0;
-      charsUnion(remote&&remote.chars);
-      pendingSave=true;  // lokaal is leidend: account-kopie bijwerken
-      planCloudSave();
-    }
-    zetCloudStatus("✓ verbonden");
+    await verwerkEersteSnap();
     diagEvent("gestart");
   }catch(e){ zetCloudStatus("⚠️ verbinding mislukt"); diagEvent("verbinding MISLUKT"); }
 }
@@ -3821,6 +3980,38 @@ renderKeyStatus();
 if(typeof globalThis!=="undefined"&&globalThis.__ZN_EXPOSE){globalThis.__ZN={get state(){return state},get sess(){return sess},set sess(v){sess=v},zetBakje:zetBakje,bkOf:bkOf,inBk:inBk,parseCode:parseCode,makeCode:makeCode,mergeStarter:mergeStarter,startSession:startSession,importCode:importCode,toneNumToMarks:toneNumToMarks,herstelSess:herstelSess,bewaarSess:bewaarSess,load:load,save:save,byId:byId,complete:complete,showTab:showTab,renderPractice:renderPractice,ZN_ALT:ZN_ALT,ZN_WFIX:ZN_WFIX,altHtml:altHtml};}
 showTab('oefenen');
 }
+
+// ── Supabase-UI aansluiten ──
+(function(){
+  const sec=document.getElementById("supa-sec");
+  if(!sec) return;
+  if(supaActief()&&(typeof location==="undefined"||location.protocol==="https:")) sec.style.display="block";
+  let bezig=false;
+  async function doe(nieuw){
+    if(bezig) return;
+    const em=(document.getElementById("supa-email").value||"").trim();
+    const pw=document.getElementById("supa-pass").value||"";
+    if(!em||!pw){ toast("Vul e-mail en wachtwoord in"); return; }
+    if(nieuw&&pw.length<6){ toast("Wachtwoord: minstens 6 tekens"); return; }
+    bezig=true;
+    const st=document.getElementById("supa-status");
+    if(st) st.textContent=nieuw?"Account aanmaken…":"Inloggen…";
+    try{
+      const uitkomst=await supaLogin(em, pw, nieuw);
+      if(uitkomst==="bevestig"){ if(st) st.textContent="Account gemaakt — bevestig je e-mail en log daarna hier in."; }
+      else toast(nieuw?"Account gemaakt, je bent ingelogd ✓":"Ingelogd ✓");
+    }catch(e){
+      if(st) st.textContent="";
+      toast("Lukte niet: "+((e&&e.message)||e));
+    }
+    bezig=false;
+  }
+  const k1=document.getElementById("supa-login-btn"), k2=document.getElementById("supa-nieuw-btn"), k3=document.getElementById("supa-uit-btn");
+  if(k1) k1.onclick=function(){ doe(false); };
+  if(k2) k2.onclick=function(){ doe(true); };
+  if(k3) k3.onclick=function(){ if(confirm("Uitloggen? Je voortgang blijft op deze telefoon staan.")) supaUit(); };
+  supaUiUpdate();
+})();
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 load();
