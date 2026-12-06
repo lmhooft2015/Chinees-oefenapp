@@ -116,6 +116,19 @@
   #schrijf-inp{width:100%;padding:13px;border:1px solid var(--border);border-radius:12px;font-size:18px;
     font-family:inherit;outline:none;text-align:center;box-sizing:border-box;background:var(--bg)}
   #schrijf-inp:focus{border-color:var(--red);background:var(--surface);box-shadow:0 0 0 3px var(--red-soft)}
+  #schr-ai-inp{width:100%;min-height:64px;padding:13px;border:1px solid var(--border);border-radius:12px;font-size:17px;font-family:inherit;background:var(--bg);resize:vertical}
+  #schr-ai-inp:focus{border-color:var(--red);background:var(--surface);outline:none;box-shadow:0 0 0 3px var(--red-soft)}
+  #schr-ai-woord{margin:2px 0 10px;font-size:15px}
+  #schr-ai-uit{margin-top:12px;font-size:15px;line-height:1.5;border-radius:12px}
+  #schr-ai-uit.ai-goed,#schr-ai-uit.ai-bijna,#schr-ai-uit.ai-fout{padding:12px 14px;border:1px solid var(--border)}
+  #schr-ai-uit.ai-goed{background:#EDF7F0;border-color:#CBE7D4}
+  #schr-ai-uit.ai-bijna{background:#FFF6E8;border-color:#F2DEB8}
+  #schr-ai-uit.ai-fout{background:var(--red-soft);border-color:#EFC7C3}
+  .ai-kop{font-weight:700;margin-bottom:4px}
+  .ai-rij{margin-top:8px}
+  .ai-uitleg{color:#555;font-size:14px}
+  #schr-ai-key{margin-top:12px;padding:12px;border:1px dashed var(--border);border-radius:12px;font-size:14px}
+  #schr-ai-key input{width:100%;padding:10px;margin:8px 0;border:1px solid var(--border);border-radius:10px;font-size:14px}
   #schrijf-feedback{min-height:24px;margin:12px 0;font-size:15px;line-height:1.6}
   #schrijf-feedback.goed{color:#1E7E43}
   #schrijf-feedback.toonw{color:#B45309}
@@ -470,11 +483,25 @@
       <input id="schrijf-inp" placeholder="typ de pinyin mét tonen: zao3 of zǎo" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
         onkeydown="if(event.key==='Enter'){event.preventDefault();schrEnter();}">
       <div id="schrijf-feedback"></div>
-      <div class="schrijf-knoppen">
+      <div class="schrijf-knoppen" id="schrijf-knoppen-dictee">
         <button id="schrijf-check-btn" onclick="schrControleer()">Controleer</button>
         <button id="schrijf-skip-btn" onclick="schrOverslaan()">Weet ik niet</button>
         <button id="schrijf-play-btn" onclick="schrSpeel()" style="display:none">🔊</button>
         <button id="schrijf-next-btn" onclick="schrVolgende()" style="display:none">Volgende →</button>
+      </div>
+      <div id="schrijf-ai" style="display:none">
+        <div id="schr-ai-woord"></div>
+        <textarea id="schr-ai-inp" rows="2" placeholder="Schrijf hier zelf een zin — pinyin of karakters" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+        <div class="schrijf-knoppen">
+          <button id="schr-ai-ok" onclick="schrAiCheck()">Oké, controleer</button>
+          <button id="schr-ai-dice" onclick="schrAiWoord()">🎲 Ander woord</button>
+        </div>
+        <div id="schr-ai-uit"></div>
+        <div id="schr-ai-key" style="display:none">
+          <p style="margin:0 0 4px">Voor AI-controle in de geïnstalleerde app is eenmalig een eigen AI-sleutel nodig (dezelfde als bij "Aanvullen met Claude" in 💬 Zinnen → 存 Meer). Aanmaken op <code>console.anthropic.com</code>, met een klein tegoed.</p>
+          <input id="schr-ai-key-inp" placeholder="sk-ant-…" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button class="btn-sm" onclick="schrAiKeyOpslaan()">Sleutel opslaan</button>
+        </div>
       </div>
     </div>
     <div id="schrijf-score"></div>
@@ -980,7 +1007,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-49";
+const APP_V="v6-50";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1870,12 +1897,15 @@ function herstelSchrijf(){
   if(db2) db2.textContent=(schrDir==="nl")?"🇳🇱→pīnyīn":"字→pīnyīn";
   const sel=document.getElementById("schrijf-cat");
   if(sel&&s.cat) sel.value=s.cat;
+  schrAiUit();
   schrState={pool:pool,idx:Math.min(Math.max(0,s.idx|0),pool.length-1),goed:s.goed|0,perfect:0,fout:s.fout|0,af:false,cat:s.cat||"Alle"};
   schrToon();
   return true;
 }
 function startSchrijf(){
   const cat=document.getElementById("schrijf-cat").value||"Alle";
+  if(cat===SCHR_AI_OPT){ schrAiAan(); return; }
+  schrAiUit();
   const basis=(cat==="✍️ Fouten")?words.filter(w=>schrFouten.has(w.h)):getPool(cat);
   const pool=shuffle(basis.filter(w=>w.p&&w.nl).slice());
   if(pool.length<1){ toast(cat==="✍️ Fouten"?"Geen bewaarde fouten — niets te herhalen! 🎉":"Geen woorden in deze selectie"); return; }
@@ -1885,6 +1915,7 @@ function startSchrijf(){
 }
 function schrWoord(){ return schrState?schrState.pool[schrState.idx]:null; }
 function schrToon(){
+  if(schrAi.aan) return;
   const w=schrWoord(); if(!w) return;
   const pr=document.getElementById("schrijf-prompt");
   if(schrDir==="nl"){ pr.textContent=w.nl; pr.className=""; }
@@ -1976,6 +2007,126 @@ function toggleSchrDir(){
   document.getElementById("schrijf-dir-btn").textContent=(schrDir==="nl")?"🇳🇱→pīnyīn":"字→pīnyīn";
   schrToon();
 }
+
+// ─── 🤖 ZELF SCHRIJVEN: eigen zinnen, AI controleert en verbetert ───────────
+const SCHR_AI_OPT="🤖 Zelf schrijven";
+const SCHR_SYS='Je beoordeelt een zin van een Nederlandse beginner (HSK 1-2) die Mandarijn leert. Hij schrijft zelf een zin in p\u012bny\u012bn (vaak zonder toontekens; cijfers 1-4 na een lettergreep zijn tonen) of in vereenvoudigde karakters.'+
+' Antwoord UITSLUITEND met JSON, zonder uitleg of codeblok: {"betekenis":"","oordeel":"goed|bijna|fout","zh":"","py":"","nl":"","uitleg":""}.'+
+' betekenis: wat zijn zin nu betekent of kan betekenen, in gewoon Nederlands; noem bij dubbelzinnige p\u012bny\u012bn kort de 2 meest waarschijnlijke lezingen.'+
+' oordeel: goed = correct en natuurlijk (ontbrekende toontekens zijn geen fout); bijna = begrijpelijk maar met kleine fouten; fout = onbegrijpelijk of geen Chinees.'+
+' zh/py/nl: de verbeterde (of bevestigde) zin \u2014 vereenvoudigde karakters; p\u012bny\u012bn met toontekens per woord, hoofdletter aan het begin; natuurlijke Nederlandse vertaling.'+
+' uitleg: maximaal 25 woorden Nederlands over wat er fout of beter is (woordvolgorde, woordkeus, tonen); leeg laten als alles goed is.';
+let schrAi={aan:false,w:null,bezig:false};
+function escAi(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+let sampleNs=null,sampleProbed=false;
+async function aiVraag(user){
+  if(window.claude&&window.claude.use){
+    if(!sampleProbed){ try{sampleNs=await window.claude.use("sample");}catch(e){sampleNs=null;} sampleProbed=true; }
+    if(sampleNs){
+      try{ return await sampleNs.json(SCHR_SYS+"\n\n"+user); }
+      catch(e){
+        if(e&&e.code==="rate_limited") throw new Error("Even te druk \u2014 probeer het zo nog eens.");
+        throw new Error((e&&(e.message||e.code))||"AI-controle lukte niet.");
+      }
+    }
+  }
+  let key=""; try{key=localStorage.getItem("zinnen_apikey")||"";}catch(e){}
+  if(!key) throw new Error("NOKEY");
+  const MODS=["claude-haiku-4-5-20251001","claude-sonnet-5"];
+  async function roep(mi){
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
+      headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:MODS[mi],max_tokens:500,system:SCHR_SYS,messages:[{role:"user",content:user}]})});
+    const d=await r.json().catch(function(){return {};});
+    if(!r.ok){
+      if(d&&d.error&&d.error.type==="not_found_error"&&mi+1<MODS.length) return roep(mi+1);
+      if(r.status===401) throw new Error("Sleutel ongeldig \u2014 controleer hem of sla een nieuwe op.");
+      throw new Error((d&&d.error&&d.error.message)||("HTTP "+r.status));
+    }
+    const txt=(d.content||[]).filter(function(c){return c.type==="text"}).map(function(c){return c.text}).join("").replace(/```json|```/g,"").trim();
+    const m=txt.match(/\{[\s\S]*\}/); if(!m) throw new Error("Onverwacht antwoord \u2014 probeer het opnieuw.");
+    return JSON.parse(m[0]);
+  }
+  try{ return await roep(0); }
+  catch(e){ if(e instanceof TypeError) throw new Error("Geen verbinding. Heb je internet?"); throw e; }
+}
+function schrAiAan(){
+  schrAi.aan=true;
+  const lb=document.getElementById("schrijf-label"); if(lb) lb.textContent="SCHRIJF ZELF EEN ZIN";
+  const pr=document.getElementById("schrijf-prompt"); if(pr){pr.textContent="";pr.className="";}
+  const inp=document.getElementById("schrijf-inp"); if(inp) inp.style.display="none";
+  const kn=document.getElementById("schrijf-knoppen-dictee"); if(kn) kn.style.display="none";
+  const fb=document.getElementById("schrijf-feedback"); if(fb){fb.innerHTML="";fb.className="";}
+  const db=document.getElementById("schrijf-dir-btn"); if(db) db.style.display="none";
+  const sc=document.getElementById("schrijf-score"); if(sc) sc.textContent="";
+  document.getElementById("schrijf-ai").style.display="";
+  if(!schrAi.w) schrAiWoord(); else schrAiWoordToon();
+}
+function schrAiUit(){
+  const blok=document.getElementById("schrijf-ai");
+  if(blok) blok.style.display="none";
+  if(!schrAi.aan) return;
+  schrAi.aan=false;
+  const lb=document.getElementById("schrijf-label"); if(lb) lb.textContent="SCHRIJF IN PINYIN";
+  const inp=document.getElementById("schrijf-inp"); if(inp) inp.style.display="";
+  const kn=document.getElementById("schrijf-knoppen-dictee"); if(kn) kn.style.display="";
+  const db=document.getElementById("schrijf-dir-btn"); if(db) db.style.display="";
+}
+function schrAiWoord(){
+  const lijst=getPool("Alle").filter(function(w){return w.p&&w.nl;});
+  if(!lijst.length){ schrAi.w=null; schrAiWoordToon(); return; }
+  let w=lijst[Math.floor(Math.random()*lijst.length)];
+  if(schrAi.w&&lijst.length>1&&w.h===schrAi.w.h) w=lijst[(lijst.indexOf(w)+1)%lijst.length];
+  schrAi.w=w; schrAiWoordToon();
+}
+function schrAiWoordToon(){
+  const el=document.getElementById("schr-ai-woord"); if(!el) return;
+  const w=schrAi.w;
+  if(!w){ el.innerHTML=""; return; }
+  el.innerHTML='Gebruik bijvoorbeeld: <span class="hanzi" style="font-size:22px">'+escAi(w.h)+'</span> \u00b7 <strong>'+escAi(w.p)+'</strong> \u2014 '+escAi(String(w.nl).split("/")[0].trim())+
+    (canSpeak(w.h)?' <button class="btn-sm" style="padding:2px 10px" onclick="if(schrAi.w)speak(schrAi.w.h)">\ud83d\udd0a</button>':"");
+}
+async function schrAiCheck(){
+  if(schrAi.bezig) return;
+  const inp=document.getElementById("schr-ai-inp");
+  const tekst=((inp&&inp.value)||"").trim();
+  if(!tekst){ if(inp){try{inp.focus();}catch(e){}} return; }
+  const uit=document.getElementById("schr-ai-uit");
+  const btn=document.getElementById("schr-ai-ok");
+  const keyB=document.getElementById("schr-ai-key"); if(keyB) keyB.style.display="none";
+  schrAi.bezig=true; if(btn){btn.disabled=true;btn.textContent="Bezig\u2026";}
+  uit.className=""; uit.innerHTML="\u23f3 Even kijken\u2026";
+  try{
+    const extraW=schrAi.w?("\n(Suggestiewoord was "+schrAi.w.h+" / "+schrAi.w.p+"; gebruik ervan is niet verplicht.)"):"";
+    const j=await aiVraag("Zijn zin: "+tekst+extraW);
+    const o=String((j&&j.oordeel)||"").toLowerCase();
+    const kop=(o==="goed")?"\u2705 Goed geschreven!":(o==="bijna")?"\ud83d\udd38 Bijna goed":"\u274c Nog niet helemaal";
+    uit.className=(o==="goed")?"ai-goed":((o==="bijna")?"ai-bijna":"ai-fout");
+    uit.innerHTML='<div class="ai-kop">'+kop+'</div>'+
+      (j.betekenis?'<div class="ai-rij"><strong>Betekent:</strong> '+escAi(j.betekenis)+'</div>':"")+
+      ((j.zh||j.py)?'<div class="ai-rij"><strong>'+((o==="goed")?"Zo schrijf je het:":"Beter:")+'</strong><br><span class="hanzi" style="font-size:22px">'+escAi(j.zh||"")+'</span><br>'+escAi(j.py||"")+(j.nl?(" \u2014 "+escAi(j.nl)):"")+'</div>':"")+
+      (j.uitleg?'<div class="ai-rij ai-uitleg">'+escAi(j.uitleg)+'</div>':"");
+  }catch(e){
+    if(e&&e.message==="NOKEY"){
+      uit.className=""; uit.innerHTML="";
+      if(keyB) keyB.style.display="";
+    } else {
+      uit.className="ai-fout";
+      uit.innerHTML='<div class="ai-kop">\u26a0\ufe0f '+escAi((e&&e.message)||"AI-controle lukte niet \u2014 probeer het opnieuw.")+'</div>';
+    }
+  }
+  schrAi.bezig=false; if(btn){btn.disabled=false;btn.textContent="Ok\u00e9, controleer";}
+}
+function schrAiKeyOpslaan(){
+  const i=document.getElementById("schr-ai-key-inp");
+  const v=((i&&i.value)||"").trim();
+  if(!v){ if(i){try{i.focus();}catch(e){}} return; }
+  try{localStorage.setItem("zinnen_apikey",v);}catch(e){}
+  if(i) i.value="";
+  const keyB=document.getElementById("schr-ai-key"); if(keyB) keyB.style.display="none";
+  toast("Sleutel opgeslagen \u2014 druk nog een keer op Ok\u00e9, controleer");
+}
+
 
 // ─── VLIEGTUIG-DOWNLOAD: de app biedt zichzelf aan als offline bestand ──────
 let dlNs=null;
@@ -4022,7 +4173,7 @@ initVoices();
 initFlashSelects();
 populateSelect(document.getElementById("bank-cat"),"Alle");
 populateSelect(document.getElementById("paren-cat"),"Alle");
-populateSelect(document.getElementById("schrijf-cat"),"Alle",CATS.slice(0,1).concat(["✍️ Fouten"],CATS.slice(1)));
+populateSelect(document.getElementById("schrijf-cat"),"Alle",CATS.slice(0,1).concat(["✍️ Fouten","🤖 Zelf schrijven"],CATS.slice(1)));
 (function(){const mb=document.getElementById("mic-btn"); if(mb) mb.classList.toggle("aan",alleenMic);})();
 buildDeck();
 renderBank();
