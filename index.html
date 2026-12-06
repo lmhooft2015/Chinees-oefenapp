@@ -1007,7 +1007,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-50";
+const APP_V="v6-51";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -2010,7 +2010,7 @@ function toggleSchrDir(){
 
 // ─── 🤖 ZELF SCHRIJVEN: eigen zinnen, AI controleert en verbetert ───────────
 const SCHR_AI_OPT="🤖 Zelf schrijven";
-const SCHR_SYS='Je beoordeelt een zin van een Nederlandse beginner (HSK 1-2) die Mandarijn leert. Hij schrijft zelf een zin in p\u012bny\u012bn (vaak zonder toontekens; cijfers 1-4 na een lettergreep zijn tonen) of in vereenvoudigde karakters.'+
+const SCHR_SYS='Je beoordeelt een zin van een Nederlandse beginner (HSK 1-2) die Mandarijn leert. Hij schrijft zelf een zin in p\u012bny\u012bn (vaak zonder toontekens; cijfers 1-4 na een lettergreep zijn tonen, en een trema of breve op een klinker (ä ë ï ö, ă ĕ ĭ ŏ ŭ) betekent daar de 3e toon — ü is gewoon de klinker ü) of in vereenvoudigde karakters.'+
 ' Antwoord UITSLUITEND met JSON, zonder uitleg of codeblok: {"betekenis":"","oordeel":"goed|bijna|fout","zh":"","py":"","nl":"","uitleg":""}.'+
 ' betekenis: wat zijn zin nu betekent of kan betekenen, in gewoon Nederlands; noem bij dubbelzinnige p\u012bny\u012bn kort de 2 meest waarschijnlijke lezingen.'+
 ' oordeel: goed = correct en natuurlijk (ontbrekende toontekens zijn geen fout); bijna = begrijpelijk maar met kleine fouten; fout = onbegrijpelijk of geen Chinees.'+
