@@ -24,6 +24,7 @@
 --lemon:#ffd23f;--card:light-dark(#f3f5fd,#131d44);--line:light-dark(#dfe4f3,#26315c);--warn:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
 .band{padding:clamp(20px,4vw,44px) max(5vw,16px)}
@@ -67,7 +68,7 @@ section h2{font-size:22px;margin-bottom:12px}
 .ghost{border:0;background:none;color:var(--mut);font:600 14px Figtree,sans-serif;min-height:44px;padding:0 8px;cursor:pointer;border-radius:8px}
 .ghost:hover{color:var(--ink);background:var(--card)}
 .del:hover{color:var(--warn)}
-textarea,input[type=text],select{width:100%;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea,input[type=text],input[type=password],select{width:100%;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
 textarea{min-height:84px;resize:vertical}
 .tn{grid-column:2/4}
 .tn textarea{min-height:64px}
@@ -95,6 +96,18 @@ textarea{min-height:84px;resize:vertical}
 .save{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
 .save.on{opacity:1}
 .empty{padding:22px 0;color:var(--mut)}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;margin-left:auto}
+.out{border:1.5px solid rgba(255,255,255,.5);background:none;color:#fff;font:600 13px Figtree,sans-serif;border-radius:999px;padding:0 12px;min-height:36px;cursor:pointer}
+.login{max-width:420px}
+.login label{display:block;font-weight:600;margin:14px 0 6px}
+.login input{width:100%}
+.tabs{display:flex;gap:8px;margin-bottom:6px}
+.tabs button{flex:1}
+.err{color:var(--warn);font-weight:600;margin:10px 0 0}
+.users{list-style:none;padding:0;margin:0 0 12px}
+.users li{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.inst ol{margin:8px 0 0;padding-left:20px}
+body.anon .day,body.anon #today,body.anon #pick,body.anon .prog{display:none}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:18px}
 @media(max-width:600px){.add{grid-template-columns:minmax(0,1fr) auto}.add select{grid-column:1/3}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -105,7 +118,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
  <div class="wrap">
   <div class="top">
    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="9" width="24" height="15" rx="6" fill="#ffd23f"/><rect x="4" y="9" width="24" height="5" rx="2.5" fill="#f2b705"/><circle cx="11" cy="19" r="1.6" fill="#e0a800"/><circle cx="19" cy="20" r="1.3" fill="#e0a800"/><circle cx="23" cy="17" r="1" fill="#e0a800"/></svg>Schoonmaaklijst</div>
-   <div class="roles" role="group" aria-label="Weergave">
+   <div class="who"><span id="who"></span><button class="out" id="logout" hidden>Uitloggen</button></div>
+   <div class="roles" id="roles" role="group" aria-label="Weergave" hidden>
     <button id="rOwner" aria-pressed="true">Opdrachtgever</button>
     <button id="rClean" aria-pressed="false">Schoonmaakster</button>
    </div>
@@ -140,17 +154,18 @@ const CHECK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.
 // ── Supabase (zelfde project als de Chinese oefenapp) ──
 const SUPA={url:"https://iyopmrrdsoezloabooyb.supabase.co",key:"sb_publishable_jx58zq_2GDYZCf8TkPOVNg_f5caxF5j"};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-// Huiscode en rol uit de link (#k=...&r=s) of uit het geheugen van dit toestel
-{const h=new URLSearchParams(location.hash.slice(1));if(h.get('k')){ls.set('sm-code',h.get('k'));if(h.get('r'))ls.set('sm-role',h.get('r')==='s'?'clean':'owner');history.replaceState(null,'',location.pathname)}}
-let code=ls.get('sm-code'),role=ls.get('sm-role');
+// Sessie: token + rol + naam, bewaard op dit toestel tot je uitlogt
+let sess=null;try{sess=JSON.parse(ls.get('sm-sess')||'null')}catch(e){}
+let role=sess?(ls.get('sm-role')||sess.rol):null;if(sess&&sess.rol==='clean')role='clean';
+let mode='login',formErr='',users=null;
 async function rpc(fn,body){
  const r=await fetch(SUPA.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA.key,'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!r.ok)throw new Error((await r.text().catch(()=>''))||('HTTP '+r.status));
+ if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}if(/Niet ingelogd/.test(m)){logout('Je bent uitgelogd. Log opnieuw in.')}throw new Error(m||('HTTP '+r.status))}
  const t=await r.text();return t?JSON.parse(t):null;
 }
 let days={},loaded=false,failed='',cur=ymd(new Date()),openNote=null,chain=Promise.resolve(),busy=0;
 async function load(){
- const rows=await rpc('sm_lees',{p_huis:code});const next={};
+ const rows=await rpc('sm_lees',{p_token:sess.token});const next={};
  for(const x of rows||[])next[x.datum]=x.data||{};
  days=next;loaded=true;failed='';
 }
@@ -163,13 +178,13 @@ function save(d,fn){
  chain=chain.then(async()=>{
   await load().catch(()=>{});
   const f=JSON.parse(JSON.stringify(day(d)));fn(f);f.date=d;f.updated=Date.now();
-  await rpc('sm_schrijf',{p_huis:code,p_datum:d,p_data:f});days[d]=f;toast('Opgeslagen');
+  await rpc('sm_schrijf',{p_token:sess.token,p_datum:d,p_data:f});days[d]=f;toast('Opgeslagen');
  }).catch(e=>{toast('Opslaan mislukt, controleer je internet');console.error(e)}).finally(()=>{busy--;if(!busy)safeRender()});
 }
-function safeRender(){const a=document.activeElement;if(a&&['instr','remark','tnote','aTxt'].includes(a.id))header();else render()}
+function safeRender(){const a=document.activeElement;if(a&&['instr','remark','tnote','aTxt','lNaam','lWw','uNaam','uWw'].includes(a.id))header();else render()}
 const byId=(v,id)=>v.tasks.find(t=>t.id===id);
 
-function setRole(r){role=r;ls.set('sm-role',r);openNote=null;render()}
+function setRole(r){if(sess?.rol==='clean')r='clean';role=r;ls.set('sm-role',r);openNote=null;render()}
 $('rOwner').onclick=()=>setRole('owner');$('rClean').onclick=()=>setRole('clean');
 const go=d=>{cur=d;openNote=null;render();scrollTo({top:0})};
 $('prev').onclick=()=>{const x=parse(cur);x.setDate(x.getDate()-1);go(ymd(x))};
@@ -185,6 +200,7 @@ function header(){
  const v=day(cur),n=v.tasks.length,k=v.tasks.filter(x=>x.done).length;
  $('pBar').style.width=(n?k/n*100:0)+'%';
  $('pTxt').textContent=n?k+' van '+n+' klaar':'Geen taken';
+ document.body.classList.toggle('anon',!sess);$('roles').hidden=!sess||sess.rol!=='owner';$('logout').hidden=!sess;$('who').textContent=sess?sess.naam:'';
  $('rOwner').setAttribute('aria-pressed',role!=='clean');$('rClean').setAttribute('aria-pressed',role==='clean');
 }
 
@@ -212,7 +228,15 @@ function recent(){
 function render(){
  header();
  const app=$('app');
- if(!code){app.innerHTML=`<section style="margin-top:0"><h2>Welkom</h2><p>Deze app deelt één lijst tussen jou en je schoonmaakster. Maak een nieuwe lijst aan, of open de link die je hebt gekregen.</p><div class="row"><button class="btn y" id="mk">Nieuwe lijst aanmaken</button></div><p class="hint">Heb je een link of code gekregen? Plak de code hier.</p><form class="add" id="joinF" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="jCode" placeholder="Code" aria-label="Code"><button class="btn">Openen</button></form></section>`;return}
+ if(!sess){
+  const nw=mode==='new';
+  app.innerHTML=`<section style="margin-top:0" class="login"><div class="tabs"><button class="btn${nw?' o':''}" data-mode="login">Inloggen</button><button class="btn${nw?'':' o'}" data-mode="new">Nieuwe lijst</button></div>
+   <form id="loginF"><p class="hint">${nw?'Voor de opdrachtgever: maak een lijst en je eigen account. Daarna maak je een account voor je schoonmaakster.':'Log in met je naam en wachtwoord. Je blijft ingelogd op dit toestel.'}</p>
+   <label for="lNaam">Naam</label><input type="text" id="lNaam" autocomplete="username" autocapitalize="words" required>
+   <label for="lWw">Wachtwoord</label><input type="password" id="lWw" autocomplete="${nw?'new-password':'current-password'}" required minlength="4">
+   ${formErr?`<p class="err">${esc(formErr)}</p>`:''}
+   <div class="row"><button class="btn y" id="lGo">${nw?'Lijst aanmaken':'Inloggen'}</button></div></form></section>${installBox()}`;
+  return}
  if(failed){app.innerHTML=`<p class="msg err">${esc(failed)}</p><div class="row"><button class="btn o" id="retry">Opnieuw proberen</button></div>`;return}
  if(!loaded){app.innerHTML='<p class="msg">Lijst laden…</p>';return}
  const owner=role!=='clean',v=day(cur);
@@ -243,10 +267,14 @@ function render(){
   </section>`;
  }
  h+=recent();
- if(owner)h+=`<section><details><summary><b>Delen met de schoonmaakster</b></summary>
-   <p>Stuur haar deze link. Op haar telefoon kan ze hem openen en via het deelmenu op het beginscherm zetten.</p>
-   <div class="box"><p id="cLink">${esc(link('s'))}</p></div><div class="row"><button class="btn" data-copy="s">Kopieer link voor schoonmaakster</button><button class="btn o" data-copy="o">Kopieer link voor mezelf</button></div>
-   <p class="hint">Iedereen met deze link kan de lijst zien en wijzigen. Deel hem dus alleen met haar.</p></details></section>`;
+ if(owner&&sess.rol==='owner')h+=`<section><h2>Toegang voor de schoonmaakster</h2>
+   ${users===null?'<p class="hint">Accounts laden…</p>':`<ul class="users">${users.map(u=>`<li><span><b>${esc(u.naam)}</b> · ${u.rol==='owner'?'opdrachtgever':'schoonmaakster'}</span>${u.rol==='clean'?`<button class="ghost del" data-rm="${esc(u.naam)}">Verwijder</button>`:''}</li>`).join('')}</ul>`}
+   <form class="login" id="userF"><p class="hint">Maak een account met een naam en simpel wachtwoord (minstens 4 tekens). Vul een bestaande naam in om het wachtwoord te wijzigen.</p>
+   <label for="uNaam">Naam</label><input type="text" id="uNaam" autocomplete="off" autocapitalize="words" required>
+   <label for="uWw">Wachtwoord</label><input type="text" id="uWw" autocomplete="off" required minlength="4">
+   ${formErr?`<p class="err">${esc(formErr)}</p>`:''}
+   <div class="row"><button class="btn">Account opslaan</button></div></form>
+   <p class="hint">Stuur haar daarna de link <b>${esc(location.origin+location.pathname)}</b> met haar naam en wachtwoord.</p></section>${installBox()}`;
  app.innerHTML=h;
  const tn=$('tnote');if(tn)tn.focus();
 }
@@ -259,8 +287,9 @@ $('app').addEventListener('click',e=>{
  else if(ds.note!==undefined){openNote=ds.note;render()}
  else if(ds.cancel!==undefined){openNote=null;render()}
  else if(ds.savenote!==undefined){const id=ds.savenote,val=$('tnote').value.trim();openNote=null;save(cur,v=>{const t=byId(v,id);if(t)t.note=val})}
- else if(ds.copy){const u=link(ds.copy);(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link gekopieerd'),()=>toast('Kopiëren lukte niet, selecteer de link zelf'))}
- else if(b.id==='mk'){const a=new Uint8Array(24);crypto.getRandomValues(a);code=Array.from(a,x=>'abcdefghijkmnpqrstuvwxyz23456789'[x%32]).join('');ls.set('sm-code',code);setRole('owner');start()}
+ else if(ds.mode){mode=ds.mode;formErr='';render()}
+ else if(ds.rm){if(b.dataset.sure){rpc('sm_gebruiker_weg',{p_token:sess.token,p_naam:ds.rm}).then(loadUsers).catch(()=>toast('Verwijderen mislukt'))}else{b.dataset.sure=1;b.textContent='Zeker weten?'}}
+ else if(b.id==='inst'&&deferred){deferred.prompt();deferred.userChoice.finally(()=>{deferred=null;render()})}
  else if(b.id==='retry'){failed='';render();start()}
  else if(ds.pre!==undefined){const p=PRESETS[+ds.pre],id=uid();e.preventDefault();save(cur,v=>v.tasks.push({id,t:p[0],room:p[1],done:false}))}
  else if(ds.go){go(ds.go)}
@@ -269,7 +298,11 @@ $('app').addEventListener('click',e=>{
 });
 $('app').addEventListener('submit',e=>{
  e.preventDefault();
- if(e.target.id==='joinF'){let c=$('jCode').value.trim();const m=c.match(/k=([a-z0-9]+)/i);if(m)c=m[1];if(c.length<20){toast('Deze code klopt niet');return}code=c;ls.set('sm-code',c);if(!role)setRole('clean');start();return}
+ if(e.target.id==='loginF'){const n=$('lNaam').value.trim(),w=$('lWw').value;$('lGo').disabled=true;
+  rpc(mode==='new'?'sm_maak_huis':'sm_login',{p_naam:n,p_ww:w}).then(r=>{if(r?.fout){formErr=r.fout;render();$('lNaam').value=n;return}
+   sess=r;ls.set('sm-sess',JSON.stringify(r));ls.set('sm-role',r.rol);role=r.rol;formErr='';start()}).catch(()=>{formErr='Geen verbinding. Controleer je internet.';render();$('lNaam').value=n});return}
+ if(e.target.id==='userF'){const n=$('uNaam').value.trim(),w=$('uWw').value;
+  rpc('sm_gebruiker_opslaan',{p_token:sess.token,p_naam:n,p_ww:w}).then(r=>{formErr=r?.fout||'';if(!r?.fout)toast('Account opgeslagen');loadUsers()}).catch(()=>toast('Opslaan mislukt'));return}
  const txt=$('aTxt').value.trim(),room=$('aRoom').value;if(!txt)return;const id=uid();
  save(cur,v=>v.tasks.push({id,t:txt,room,done:false}));
  const r=$('aRoom');if(r)r.value=room;const a=$('aTxt');if(a)a.focus();
@@ -280,15 +313,27 @@ $('app').addEventListener('focusout',e=>{
  if(e.target.id==='remark'&&val!==day(cur).remark&&!(e.relatedTarget&&e.relatedTarget.id==='finish'))save(cur,v=>{v.remark=val});
 });
 
-function link(r){return location.origin+location.pathname+'#k='+code+'&r='+r}
+function logout(msg){sess=null;role=null;days={};loaded=false;users=null;mode='login';formErr=msg||'';try{localStorage.removeItem('sm-sess');localStorage.removeItem('sm-role')}catch(e){}render()}
+$('logout').onclick=()=>logout();
+async function loadUsers(){if(sess?.rol!=='owner')return;try{users=await rpc('sm_gebruikers',{p_token:sess.token})||[]}catch(e){users=users||[]}safeRender()}
+// Installeren als app
+let deferred=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;safeRender()});
+addEventListener('appinstalled',()=>{deferred=null;toast('App geïnstalleerd');safeRender()});
+function installBox(){
+ if(standalone())return '';
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ return `<section class="inst"><h2>App installeren</h2><div class="box">${deferred?`<p>Zet de schoonmaaklijst als app op je telefoon of computer.</p><div class="row"><button class="btn y" id="inst">Installeer app</button></div>`:ios?`<p>Op iPhone of iPad, in Safari:</p><ol><li>Tik onderin op de deelknop (vierkant met pijltje omhoog).</li><li>Kies <b>Zet op beginscherm</b>.</li><li>Tik op <b>Voeg toe</b>.</li></ol>`:`<p>Op Android, in Chrome:</p><ol><li>Tik rechtsboven op de drie puntjes.</li><li>Kies <b>App installeren</b> of <b>Toevoegen aan startscherm</b>.</li></ol><p class="hint" style="margin-top:8px">Op een computer: klik in Chrome of Edge op het installeer-icoon rechts in de adresbalk.</p>`}</div></section>`;
+}
 let started=false;
 async function start(){
- render();if(!code)return;
- try{await load()}catch(e){console.error(e);if(!loaded)failed='De lijst kon niet worden geladen. Controleer je internetverbinding.'}
- if(!role)role='owner';safeRender();
+ render();if(!sess)return;
+ try{await load()}catch(e){console.error(e);if(!loaded&&sess)failed='De lijst kon niet worden geladen. Controleer je internetverbinding.'}
+ safeRender();loadUsers();
  if(!started){started=true;
-  setInterval(()=>{if(code&&!busy&&!document.hidden)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})},15000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code&&!busy)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})});
+  setInterval(()=>{if(sess&&!busy&&!document.hidden)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})},15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sess&&!busy)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})});
  }
 }
 start();
