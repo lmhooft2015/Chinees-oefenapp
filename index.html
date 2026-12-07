@@ -129,6 +129,21 @@
   .ai-uitleg{color:#555;font-size:14px}
   #schr-ai-key{margin-top:12px;padding:12px;border:1px dashed var(--border);border-radius:12px;font-size:14px}
   #schr-ai-key input{width:100%;padding:10px;margin:8px 0;border:1px solid var(--border);border-radius:10px;font-size:14px}
+  .bk-rij{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:10px;cursor:pointer}
+  .bk-rij.leeg{opacity:.55;cursor:default}
+  .bk-naam{font-weight:700;font-size:16px;flex:1}
+  .bk-tel{color:#666;font-size:14px}
+  .bk-knop{color:var(--red);font-weight:700;font-size:14px}
+  .bk-uitleg{color:#666;font-size:13px;line-height:1.5;margin-top:14px;padding:0 4px}
+  #bk-kop{text-align:center;color:#666;font-size:14px;margin-bottom:10px}
+  #bk-kaart{background:var(--surface);border:1px solid var(--border);border-radius:16px;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;cursor:pointer;text-align:center}
+  .bk-hanzi{font-size:44px;line-height:1.2}
+  .bk-py{font-size:19px;color:var(--red);font-weight:600}
+  .bk-nl{font-size:22px;font-weight:600}
+  #bk-onder{border-top:1px solid var(--border);padding-top:12px;width:100%;font-size:18px}
+  #bk-onder.verborgen{display:none}
+  #bk-tip{color:#999;font-size:12px}
+  #bakjes-oefen .schrijf-knoppen{margin-top:14px}
   #schrijf-feedback{min-height:24px;margin:12px 0;font-size:15px;line-height:1.6}
   #schrijf-feedback.goed{color:#1E7E43}
   #schrijf-feedback.toonw{color:#B45309}
@@ -357,6 +372,7 @@
 <!-- TABS -->
 <div id="tabs">
   <button class="tab active" onclick="showTab('flash',this)">🃏 Kaarten</button>
+  <button class="tab" onclick="showTab('bakjes',this)">📦 Bakjes</button>
   <button class="tab" onclick="showTab('quiz',this)">❓ Quiz</button>
   <button class="tab" onclick="showTab('bank',this)">📚 Woordenbank</button>
   <button class="tab" onclick="showTab('chars',this)">字 Karakters</button>
@@ -468,6 +484,30 @@
       <div id="paren-resultaat" class="pr-klaarkaart"></div>
       <button id="paren-opnieuw" onclick="startParen()">▶ Nog een keer</button>
       <button id="paren-anders" onclick="stopParen()">Andere selectie</button>
+    </div>
+  </div>
+
+  <!-- ── 📦 BAKJES ── -->
+  <div id="screen-bakjes" class="screen">
+    <div class="controls">
+      <select id="bakjes-bron" onchange="bakjesBronWissel()" style="flex:1"></select>
+      <button class="btn-sm" id="bk-dir-btn" onclick="bkDirWissel()" style="display:none">🇨🇳→🇳🇱</button>
+    </div>
+    <div id="bakjes-overzicht"></div>
+    <div id="bakjes-oefen" style="display:none">
+      <div id="bk-kop"></div>
+      <div id="bk-kaart" onclick="bkFlip()">
+        <div id="bk-boven"></div>
+        <div id="bk-onder" class="verborgen"></div>
+        <div id="bk-tip">tik om om te draaien</div>
+      </div>
+      <div class="schrijf-knoppen" id="bk-acties">
+        <button id="bk-promo" onclick="bkPromoveer()"></button>
+        <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
+        <button id="bk-terug1" onclick="bkTerugNaar1()">↩️ Naar bakje 1</button>
+        <button class="btn-sm" id="bk-speel" onclick="bkSpeel()">🔊</button>
+      </div>
+      <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
     </div>
   </div>
 
@@ -918,7 +958,7 @@ const STARTER=[
   {p:"Yàngpǐn",h:"样品",nl:"monster / sample (product)",cat:"Werk"},
 ];
 
-const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
+const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","📦 Bakje 1","📦 Bakje 2","📦 Bakje 3","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let words=[], deck=[], deckIdx=0, flipped=false, flashDir="cn", skipMastered=false;
@@ -1007,7 +1047,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-51";
+const APP_V="v6-52";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1240,7 +1280,7 @@ async function syncFromCloud(){
     touchedIds.forEach(id=>{
       const o=eigen.find(x=>x.id===id), n=words.find(x=>x.id===id);
       if(o&&n&&(n.basket!==o.basket||n.hard!==o.hard||n.easy!==o.easy||n.oef!==o.oef||n.mastered!==o.mastered)){
-        n.basket=o.basket; n.hard=o.hard; n.easy=o.easy; n.oef=o.oef; n.mastered=o.mastered; overlay++;
+        n.basket=o.basket; n.hard=o.hard; n.easy=o.easy; n.oef=o.oef; n.lb=o.lb; n.mastered=o.mastered; overlay++;
       }
     });
     if(overlay>0){ pendingSave=true; planCloudSave(); diagEvent("sync: "+overlay+" eigen wijziging(en) teruggezet"); }
@@ -1302,13 +1342,16 @@ function getPool(cat){
   if(cat==="🔥 Moeilijk") return basis.filter(w=>w.hard);
   if(cat==="🟢 Makkelijk") return basis.filter(w=>w.easy);
   if(cat==="🎯 Oefenen") return basis.filter(w=>w.oef);
+  if(cat==="📦 Bakje 1") return basis.filter(w=>(w.lb|0)===1);
+  if(cat==="📦 Bakje 2") return basis.filter(w=>(w.lb|0)===2);
+  if(cat==="📦 Bakje 3") return basis.filter(w=>(w.lb|0)===3);
   if(cat==="Alle") return basis;
   return basis.filter(w=>w.cat===cat);
 }
 function populateSelect(el, selected, list){
   el.innerHTML=(list||CATS).map(c=>`<option${c===selected?" selected":""}>${c}</option>`).join("");
 }
-const FORM_CATS=CATS.filter(c=>c!=="Alle"&&c!=="⭐ Bakje"&&c!=="🔥 Moeilijk"&&c!=="🟢 Makkelijk"&&c!=="🎯 Oefenen");
+const FORM_CATS=CATS.filter(c=>c!=="Alle"&&c!=="⭐ Bakje"&&c!=="🔥 Moeilijk"&&c!=="🟢 Makkelijk"&&c!=="🎯 Oefenen"&&c.indexOf("📦")!==0);
 function updateHeader(){
   const bc=words.filter(w=>w.basket).length;
   const hc=words.filter(w=>w.hard).length;
@@ -2008,6 +2051,135 @@ function toggleSchrDir(){
   schrToon();
 }
 
+// ─── 📦 LEERBAKJES: max 20/40/60, zelf doorschuiven, bakje 3 → 🟢 Makkelijk ──
+const LB_MAX={1:20,2:40,3:60};
+let bakjesBron="Alle";
+let bkState=null; // {bak,lijst(hanzi),idx,dir,om}
+function telLb(n){ return words.filter(w=>(w.lb|0)===n).length; }
+function zetLb(w,n){
+  touchedIds.add(w.id);
+  w=maakSchrijfbaar(w);
+  if(n) w.lb=n; else delete w.lb;
+  save();
+  return w;
+}
+function vulBakje1(){
+  let gewijzigd=false;
+  words.slice().forEach(w=>{ if((w.lb|0)>0&&(w.easy||w.mastered)){ touchedIds.add(w.id); const s=maakSchrijfbaar(w); delete s.lb; gewijzigd=true; } });
+  const vrij=LB_MAX[1]-telLb(1);
+  if(vrij>0){
+    getPool(bakjesBron).filter(w=>!(w.lb|0)&&!w.easy&&!w.mastered).slice(0,vrij).forEach(w=>{
+      touchedIds.add(w.id); const s=maakSchrijfbaar(w); s.lb=1; gewijzigd=true;
+    });
+  }
+  if(gewijzigd) save();
+}
+function bakjesShow(){
+  vulBakje1();
+  if(bkState){ bkOefenToon(); } else { renderBakjes(); }
+}
+function renderBakjes(){
+  document.getElementById("bakjes-oefen").style.display="none";
+  const db=document.getElementById("bk-dir-btn"); if(db) db.style.display="none";
+  const ov=document.getElementById("bakjes-overzicht"); if(!ov) return;
+  ov.style.display="";
+  const rij=n=>{
+    const t=telLb(n);
+    return '<div class="bk-rij'+(t?'':' leeg')+'" onclick="bkStart('+n+')"><div class="bk-naam">📦 Bakje '+n+'</div><div class="bk-tel">'+t+' / '+LB_MAX[n]+'</div><div class="bk-knop">'+(t?'Oefenen →':'leeg')+'</div></div>';
+  };
+  ov.innerHTML=rij(1)+rij(2)+rij(3)+
+    '<div class="bk-uitleg">Nieuwe woorden stromen vanzelf in bakje 1 (bron: '+escAi(bakjesBron)+'). Weet je een woord? Schuif het door met de knop. Uit bakje 3 gaat het naar 🟢 Makkelijk. Kwijt? Zet het met ↩️ terug in bakje 1.</div>';
+}
+function bakjesBronWissel(){
+  const sel=document.getElementById("bakjes-bron");
+  bakjesBron=(sel&&sel.value)||"Alle";
+  vulBakje1(); renderBakjes();
+}
+function bkStart(n){
+  const lijst=shuffle(words.filter(w=>(w.lb|0)===n).map(w=>w.h));
+  if(!lijst.length){ toast("Bakje "+n+" is leeg"); return; }
+  bkState={bak:n,lijst:lijst,idx:0,dir:"cn",om:false};
+  bkOefenToon();
+}
+function bkOefenToon(){
+  document.getElementById("bakjes-overzicht").style.display="none";
+  document.getElementById("bakjes-oefen").style.display="";
+  const db=document.getElementById("bk-dir-btn"); if(db){ db.style.display=""; db.textContent=(bkState.dir==="cn")?"🇨🇳→🇳🇱":"🇳🇱→🇨🇳"; }
+  bkToon(true);
+}
+function bkWoord(){
+  if(!bkState) return null;
+  const h=bkState.lijst[bkState.idx];
+  return words.find(w=>w.h===h&&(w.lb|0)===bkState.bak)||null;
+}
+function bkToon(metAudio){
+  const w=bkWoord(); if(!w){ bkNaWijziging(); return; }
+  bkState.om=false;
+  const bo=document.getElementById("bk-boven"), on=document.getElementById("bk-onder");
+  if(bkState.dir==="cn"){ bo.innerHTML='<div class="bk-hanzi">'+escAi(w.h)+'</div><div class="bk-py">'+escAi(w.p)+'</div>'; on.innerHTML=escAi(w.nl); }
+  else { bo.innerHTML='<div class="bk-nl">'+escAi(w.nl)+'</div>'; on.innerHTML='<div class="bk-hanzi">'+escAi(w.h)+'</div><div class="bk-py">'+escAi(w.p)+'</div>'; }
+  on.classList.add("verborgen");
+  document.getElementById("bk-tip").style.display="";
+  document.getElementById("bk-promo").textContent=(bkState.bak===3)?"✅ Naar 🟢 Makkelijk":"⬆️ Naar bakje "+(bkState.bak+1);
+  document.getElementById("bk-terug1").style.display=(bkState.bak>1)?"":"none";
+  document.getElementById("bk-kop").textContent="📦 Bakje "+bkState.bak+" · woord "+(bkState.idx+1)+" van "+bkState.lijst.length;
+  if(metAudio&&bkState.dir==="cn"&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} }
+}
+function bkFlip(){
+  const w=bkWoord(); if(!w||!bkState) return;
+  bkState.om=!bkState.om;
+  document.getElementById("bk-onder").classList.toggle("verborgen",!bkState.om);
+  document.getElementById("bk-tip").style.display=bkState.om?"none":"";
+  if(bkState.om&&bkState.dir==="nl"&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} }
+}
+function bkSpeel(){ const w=bkWoord(); if(w&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} } }
+function bkDirWissel(){ if(!bkState) return; bkState.dir=(bkState.dir==="cn")?"nl":"cn"; bkToon(false); }
+function bkVolgende(){
+  if(!bkState) return;
+  bkState.idx++;
+  if(bkState.idx>=bkState.lijst.length){
+    bkState.lijst=shuffle(bkState.lijst.slice());
+    bkState.idx=0;
+    toast("Rondje af — opnieuw door bakje "+bkState.bak);
+  }
+  bkToon(true);
+}
+function bkPromoveer(){
+  const w=bkWoord(); if(!w||!bkState) return;
+  if(bkState.bak===3){
+    zetLb(w,0);
+    const w2=words.find(x=>x.id===w.id);
+    if(w2&&!w2.easy) zetBakje(w2,"easy");
+    save();
+  } else {
+    const doel=bkState.bak+1;
+    if(telLb(doel)>=LB_MAX[doel]){ toast("Bakje "+doel+" zit vol ("+LB_MAX[doel]+") — oefen dat bakje eerst"); return; }
+    zetLb(w,doel);
+    toast((w.h||w.p)+" ⬆️ naar bakje "+doel);
+  }
+  if(bkState.bak===1) vulBakje1();
+  bkNaWijziging();
+}
+function bkTerugNaar1(){
+  const w=bkWoord(); if(!w||!bkState||bkState.bak===1) return;
+  zetLb(w,1);
+  toast((w.h||w.p)+" ↩️ terug naar bakje 1");
+  bkNaWijziging();
+}
+function bkNaWijziging(){
+  if(!bkState) return;
+  bkState.lijst=bkState.lijst.filter(h=>words.some(w=>w.h===h&&(w.lb|0)===bkState.bak));
+  if(!bkState.lijst.length){
+    const b=bkState.bak; bkState=null;
+    toast(b===3?"Bakje 3 leeg — alles naar 🟢 Makkelijk! 🎉":"Bakje "+b+" is leeg! 🎉");
+    vulBakje1(); renderBakjes(); return;
+  }
+  if(bkState.idx>=bkState.lijst.length) bkState.idx=0;
+  bkToon(true);
+}
+function bkStop(){ bkState=null; vulBakje1(); renderBakjes(); }
+
+
 // ─── 🤖 ZELF SCHRIJVEN: eigen zinnen, AI controleert en verbetert ───────────
 const SCHR_AI_OPT="🤖 Zelf schrijven";
 const SCHR_SYS='Je beoordeelt een zin van een Nederlandse beginner (HSK 1-2) die Mandarijn leert. Hij schrijft zelf een zin in p\u012bny\u012bn (vaak zonder toontekens; cijfers 1-4 na een lettergreep zijn tonen, en een trema of breve op een klinker (ä ë ï ö, ă ĕ ĭ ŏ ŭ) betekent daar de 3e toon — ü is gewoon de klinker ü) of in vereenvoudigde karakters.'+
@@ -2593,6 +2765,7 @@ function showTab(id, btn){
   if(id==="quiz")  {initQuizSelects(); newQuestion();}
   if(id==="bank")  renderBank();
   if(id==="chars") buildCharDeck();
+  if(id==="bakjes") bakjesShow();
   if(id==="schrijf"&&!schrState){ if(!herstelSchrijf()) startSchrijf(); }
   if(id==="zn") znShow();
 }
@@ -3034,14 +3207,20 @@ function openModal(){
   const hcode=words.filter(w=>w.hard).map(w=>w.p).join("|");
   const ecode=words.filter(w=>w.easy).map(w=>w.p).join("|");
   const ocode=words.filter(w=>w.oef).map(w=>w.p).join("|");
+  const l1code=words.filter(w=>(w.lb|0)===1).map(w=>w.p).join("|");
+  const l2code=words.filter(w=>(w.lb|0)===2).map(w=>w.p).join("|");
+  const l3code=words.filter(w=>(w.lb|0)===3).map(w=>w.p).join("|");
   let code="";
   if(bcode) code+="BAKJE:"+bcode;
   if(hcode) code+=(code?"\n":"")+"MOEILIJK:"+hcode;
   if(ecode) code+=(code?"\n":"")+"MAKKELIJK:"+ecode;
   if(ocode) code+=(code?"\n":"")+"OEFENEN:"+ocode;
+  if(l1code) code+=(code?"\n":"")+"LEER1:"+l1code;
+  if(l2code) code+=(code?"\n":"")+"LEER2:"+l2code;
+  if(l3code) code+=(code?"\n":"")+"LEER3:"+l3code;
   document.getElementById("export-code").textContent=code||"(alle bakjes zijn leeg)";
   const mcc=document.getElementById("modal-code-count");
-  mcc.dataset.basis="⭐ "+words.filter(w=>w.basket).length+" · 🔥 "+words.filter(w=>w.hard).length+" · 🟢 "+words.filter(w=>w.easy).length+" · 🎯 "+words.filter(w=>w.oef).length;
+  mcc.dataset.basis="⭐ "+words.filter(w=>w.basket).length+" · 🔥 "+words.filter(w=>w.hard).length+" · 🟢 "+words.filter(w=>w.easy).length+" · 🎯 "+words.filter(w=>w.oef).length+" · 📦 "+words.filter(w=>(w.lb|0)===1).length+"/"+words.filter(w=>(w.lb|0)===2).length+"/"+words.filter(w=>(w.lb|0)===3).length;
   mcc.textContent=mcc.dataset.basis+"  ·  💾 "+cloudStatus+"  ·  "+APP_V+(laatsteFout?"  ·  ⚠️ "+laatsteFout:"");
   document.getElementById("copy-btn").textContent="📋 Kopieer code";
   document.getElementById("copy-btn").classList.remove("ok");
@@ -3083,23 +3262,30 @@ function copyCode(){
 function doImport(){
   const raw=document.getElementById("import-paste").value.trim();
   if(!raw) return;
-  let bas=null, hard=null, easy=null, oef=null;
+  let bas=null, hard=null, easy=null, oef=null, l1=null, l2=null, l3=null;
   raw.split(/\n+/).forEach(line=>{
     line=line.trim(); if(!line) return;
     if(/^BAKJE\s*:/i.test(line)) bas=line.replace(/^BAKJE\s*:/i,"");
     else if(/^MOEILIJK\s*:/i.test(line)) hard=line.replace(/^MOEILIJK\s*:/i,"");
     else if(/^MAKKELIJK\s*:/i.test(line)) easy=line.replace(/^MAKKELIJK\s*:/i,"");
     else if(/^OEFENEN\s*:/i.test(line)) oef=line.replace(/^OEFENEN\s*:/i,"");
+    else if(/^LEER1\s*:/i.test(line)) l1=line.replace(/^LEER1\s*:/i,"");
+    else if(/^LEER2\s*:/i.test(line)) l2=line.replace(/^LEER2\s*:/i,"");
+    else if(/^LEER3\s*:/i.test(line)) l3=line.replace(/^LEER3\s*:/i,"");
     else if(bas===null) bas=line;  // oude code zonder prefix = bakje
   });
   const toSet=s=>new Set((s||"").split("|").map(x=>x.trim().toLowerCase()).filter(Boolean));
   const bs=toSet(bas), hs=toSet(hard), es=toSet(easy), os=toSet(oef);
+  const ls1=toSet(l1), ls2=toSet(l2), ls3=toSet(l3);
   words=words.map(w=>{
     const k=(w.p||"").toLowerCase(); const nw={...w};
     if(bas!==null)  nw.basket=bs.has(k);
     if(hard!==null) nw.hard=hs.has(k);
     if(easy!==null) nw.easy=es.has(k);
     if(oef!==null)  nw.oef=os.has(k);
+    [[l1,ls1,1],[l2,ls2,2],[l3,ls3,3]].forEach(([src,set,n])=>{
+      if(src!==null){ if(set.has(k)) nw.lb=n; else if((nw.lb|0)===n) delete nw.lb; }
+    });
     return nw;
   });
   save();
@@ -4174,6 +4360,7 @@ initFlashSelects();
 populateSelect(document.getElementById("bank-cat"),"Alle");
 populateSelect(document.getElementById("paren-cat"),"Alle");
 populateSelect(document.getElementById("schrijf-cat"),"Alle",CATS.slice(0,1).concat(["✍️ Fouten","🤖 Zelf schrijven"],CATS.slice(1)));
+populateSelect(document.getElementById("bakjes-bron"),"Alle",["Alle"].concat(CATS.filter(c=>c!=="Alle"&&c.indexOf("📦")!==0&&c!=="🟢 Makkelijk")));
 (function(){const mb=document.getElementById("mic-btn"); if(mb) mb.classList.toggle("aan",alleenMic);})();
 buildDeck();
 renderBank();
