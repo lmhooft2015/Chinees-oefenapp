@@ -143,6 +143,7 @@
   #bk-onder{border-top:1px solid var(--border);padding-top:12px;width:100%;font-size:18px}
   #bk-onder.verborgen{display:none}
   #bk-tip{color:#999;font-size:12px}
+  #bk-speak{margin-top:2px}
   #bakjes-oefen .schrijf-knoppen{margin-top:14px}
   #schrijf-feedback{min-height:24px;margin:12px 0;font-size:15px;line-height:1.6}
   #schrijf-feedback.goed{color:#1E7E43}
@@ -499,13 +500,13 @@
       <div id="bk-kaart" onclick="bkFlip()">
         <div id="bk-boven"></div>
         <div id="bk-onder" class="verborgen"></div>
+        <button class="btn-sm" id="bk-speak" onclick="bkSpeelEv(event)">🔊 Uitspraak</button>
         <div id="bk-tip">tik om om te draaien</div>
       </div>
       <div class="schrijf-knoppen" id="bk-acties">
         <button id="bk-promo" onclick="bkPromoveer()"></button>
         <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
         <button id="bk-terug1" onclick="bkTerugNaar1()">↩️ Naar bakje 1</button>
-        <button class="btn-sm" id="bk-speel" onclick="bkSpeel()">🔊</button>
       </div>
       <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
     </div>
@@ -1047,7 +1048,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-52";
+const APP_V="v6-53";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -2122,6 +2123,7 @@ function bkToon(metAudio){
   document.getElementById("bk-tip").style.display="";
   document.getElementById("bk-promo").textContent=(bkState.bak===3)?"✅ Naar 🟢 Makkelijk":"⬆️ Naar bakje "+(bkState.bak+1);
   document.getElementById("bk-terug1").style.display=(bkState.bak>1)?"":"none";
+  const sp=document.getElementById("bk-speak"); if(sp) sp.style.display=canSpeak(w.h)?"":"none";
   document.getElementById("bk-kop").textContent="📦 Bakje "+bkState.bak+" · woord "+(bkState.idx+1)+" van "+bkState.lijst.length;
   if(metAudio&&bkState.dir==="cn"&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} }
 }
@@ -2133,6 +2135,7 @@ function bkFlip(){
   if(bkState.om&&bkState.dir==="nl"&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} }
 }
 function bkSpeel(){ const w=bkWoord(); if(w&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} } }
+function bkSpeelEv(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); bkSpeel(); }
 function bkDirWissel(){ if(!bkState) return; bkState.dir=(bkState.dir==="cn")?"nl":"cn"; bkToon(false); }
 function bkVolgende(){
   if(!bkState) return;
