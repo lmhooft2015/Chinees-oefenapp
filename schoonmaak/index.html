@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schoonmaaklijst</title>
+<meta name="theme-color" content="#1f4fd8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schoonmaak">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, practical, household; short Dutch labels, nothing to read twice.
+   IDEA: the taak-briefje on the fridge — a list that comes back ticked with notes in the margin.
+   PICTURE: the checklist itself, big tick boxes and a day progress bar in the blue header band.
+   COLOUR and TYPE: cobalt (bucket blue) band, white paper, lemon-yellow sponge accent; Outfit + Figtree.
+   LAYOUT: blue band with day switcher and progress, then the list, then notes; one column, recent days below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1330);--ink:light-dark(#101634,#eef1ff);--mut:light-dark(#566083,#a0a9cb);
+--blue:light-dark(#1f4fd8,#7d97ff);--band:light-dark(#1f4fd8,#152a78);--onband:#ffffff;
+--lemon:#ffd23f;--card:light-dark(#f3f5fd,#131d44);--line:light-dark(#dfe4f3,#26315c);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,4vw,44px) max(5vw,16px)}
+.wrap{max-width:760px;margin:0 auto}
+header{background:var(--band);color:var(--onband)}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.brand{font:700 18px Outfit,sans-serif;display:flex;align-items:center;gap:10px}
+.brand svg{width:30px;height:30px}
+.roles{display:flex;background:rgba(255,255,255,.14);border-radius:999px;padding:4px}
+.roles button{border:0;background:none;color:#fff;font:600 14px Figtree,sans-serif;padding:0 16px;min-height:40px;border-radius:999px;cursor:pointer}
+.roles button[aria-pressed=true]{background:#fff;color:#1f4fd8}
+.day{display:flex;align-items:center;gap:10px;margin-top:22px}
+.day h1{font-size:clamp(28px,6vw,46px);flex:1}
+.day small{display:block;font:500 15px Figtree,sans-serif;opacity:.85;margin-bottom:4px}
+.nav{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:none;color:#fff;font-size:20px;cursor:pointer;flex:none}
+.nav:hover{background:rgba(255,255,255,.15)}
+.todaybtn{border:0;background:var(--lemon);color:#1a1a1a;font:600 14px Figtree,sans-serif;border-radius:999px;padding:0 14px;min-height:36px;cursor:pointer;margin-top:12px}
+input[type=date].pick{font:600 14px Figtree,sans-serif;border:0;border-radius:999px;padding:0 12px;min-height:36px;margin-top:12px;margin-left:6px;background:rgba(255,255,255,.16);color:#fff;color-scheme:dark}
+.prog{margin-top:22px;display:flex;align-items:center;gap:14px}
+.bar{flex:1;height:14px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--lemon);border-radius:99px;transition:width .4s}
+.prog b{font:700 20px Outfit,sans-serif;white-space:nowrap}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--lemon);outline-offset:2px}
+.msg{background:var(--card);border-radius:14px;padding:14px 16px;color:var(--mut)}
+.msg.err{color:var(--warn)}
+section{margin-top:28px}
+section h2{font-size:22px;margin-bottom:12px}
+.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}
+.chk{width:44px;height:44px;border-radius:12px;border:2.5px solid var(--blue);background:none;cursor:pointer;display:grid;place-items:center;padding:0}
+.chk svg{width:26px;height:26px;opacity:0;transform:scale(.6);transition:.2s}
+.chk[aria-checked=true]{background:var(--blue)}
+.chk[aria-checked=true] svg{opacity:1;transform:none}
+.chk[disabled]{cursor:default}
+.tt{font-size:18px;font-weight:600;padding-top:9px;overflow-wrap:anywhere}
+.done .tt{text-decoration:line-through;text-decoration-color:var(--blue);color:var(--mut)}
+.room{display:inline-block;font-size:13px;font-weight:600;color:var(--blue);margin-right:8px;text-decoration:none}
+.meta{grid-column:2/4;font-size:14px;color:var(--mut)}
+.note{grid-column:2/4;background:light-dark(#fff8d6,#2d2a12);border-left:4px solid var(--lemon);border-radius:8px;padding:8px 12px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note b{font-weight:600}
+.ghost{border:0;background:none;color:var(--mut);font:600 14px Figtree,sans-serif;min-height:44px;padding:0 8px;cursor:pointer;border-radius:8px}
+.ghost:hover{color:var(--ink);background:var(--card)}
+.del:hover{color:var(--warn)}
+textarea,input[type=text],select{width:100%;font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea{min-height:84px;resize:vertical}
+.tn{grid-column:2/4}
+.tn textarea{min-height:64px}
+.add{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:8px;margin-top:14px}
+.btn{border:0;background:var(--blue);color:#fff;font:600 16px Figtree,sans-serif;border-radius:12px;padding:0 18px;min-height:46px;cursor:pointer}
+.btn.y{background:var(--lemon);color:#1a1a1a}
+.btn.o{background:none;color:var(--blue);border:2px solid var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Figtree,sans-serif;border-radius:999px;padding:0 14px;min-height:38px;cursor:pointer}
+.chip:hover{border-color:var(--blue)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+.box{background:var(--card);border-radius:16px;padding:16px 18px}
+.box p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.box.y{background:light-dark(#fff8d6,#2d2a12)}
+.hint{font-size:14px;color:var(--mut)}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.dc{text-align:left;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:12px;cursor:pointer;font:inherit}
+.dc:hover{border-color:var(--blue)}
+.dc[aria-current=true]{border-color:var(--blue);background:var(--card)}
+.dc b{display:block;font:600 15px Outfit,sans-serif}
+.dc span{font-size:14px;color:var(--mut)}
+.mini{height:6px;border-radius:9px;background:var(--line);margin-top:8px;overflow:hidden}
+.mini i{display:block;height:100%;background:var(--blue)}
+.badge{display:inline-block;background:var(--lemon);color:#1a1a1a;border-radius:99px;font-size:12px;font-weight:600;padding:0 8px;margin-left:4px}
+.save{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+.save.on{opacity:1}
+.empty{padding:22px 0;color:var(--mut)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:18px}
+@media(max-width:600px){.add{grid-template-columns:minmax(0,1fr) auto}.add select{grid-column:1/3}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="9" width="24" height="15" rx="6" fill="#ffd23f"/><rect x="4" y="9" width="24" height="5" rx="2.5" fill="#f2b705"/><circle cx="11" cy="19" r="1.6" fill="#e0a800"/><circle cx="19" cy="20" r="1.3" fill="#e0a800"/><circle cx="23" cy="17" r="1" fill="#e0a800"/></svg>Schoonmaaklijst</div>
+   <div class="roles" role="group" aria-label="Weergave">
+    <button id="rOwner" aria-pressed="true">Opdrachtgever</button>
+    <button id="rClean" aria-pressed="false">Schoonmaakster</button>
+   </div>
+  </div>
+  <div class="day">
+   <button class="nav" id="prev" aria-label="Vorige dag">‹</button>
+   <h1><small id="rel">Vandaag</small><span id="dTitle">…</span></h1>
+   <button class="nav" id="next" aria-label="Volgende dag">›</button>
+  </div>
+  <button class="todaybtn" id="today">Naar vandaag</button><input type="date" class="pick" id="pick" aria-label="Kies een datum">
+  <div class="prog"><div class="bar"><i id="pBar" style="width:0"></i></div><b id="pTxt">0 van 0</b></div>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap" id="app"><p class="msg">Lijst laden…</p></div>
+</main>
+<div class="save" id="save" role="status"></div>
+<script>
+{
+const ROOMS=['Algemeen','Woonkamer','Keuken','Badkamer','Toilet','Slaapkamer','Gang & trap','Werkkamer','Buiten'];
+const PRESETS=[['Stofzuigen','Algemeen'],['Dweilen','Algemeen'],['Stof afnemen','Woonkamer'],['Aanrecht en kookplaat','Keuken'],['Koelkast schoonmaken','Keuken'],['Douche en wastafel','Badkamer'],['Toilet schoonmaken','Toilet'],['Bedden verschonen','Slaapkamer'],['Ramen binnenkant','Algemeen'],['Strijken','Algemeen'],['Vuilnis buiten zetten','Buiten'],['Trap stofzuigen','Gang & trap']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmtDay=s=>parse(s).toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
+const fmtShort=s=>parse(s).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'});
+const hhmm=t=>t?new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'';
+const uid=()=>Math.random().toString(36).slice(2,10);
+const CHECK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// ── Supabase (zelfde project als de Chinese oefenapp) ──
+const SUPA={url:"https://iyopmrrdsoezloabooyb.supabase.co",key:"sb_publishable_jx58zq_2GDYZCf8TkPOVNg_f5caxF5j"};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+// Huiscode en rol uit de link (#k=...&r=s) of uit het geheugen van dit toestel
+{const h=new URLSearchParams(location.hash.slice(1));if(h.get('k')){ls.set('sm-code',h.get('k'));if(h.get('r'))ls.set('sm-role',h.get('r')==='s'?'clean':'owner');history.replaceState(null,'',location.pathname)}}
+let code=ls.get('sm-code'),role=ls.get('sm-role');
+async function rpc(fn,body){
+ const r=await fetch(SUPA.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA.key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok)throw new Error((await r.text().catch(()=>''))||('HTTP '+r.status));
+ const t=await r.text();return t?JSON.parse(t):null;
+}
+let days={},loaded=false,failed='',cur=ymd(new Date()),openNote=null,chain=Promise.resolve(),busy=0;
+async function load(){
+ const rows=await rpc('sm_lees',{p_huis:code});const next={};
+ for(const x of rows||[])next[x.datum]=x.data||{};
+ days=next;loaded=true;failed='';
+}
+function day(d){const x=days[d]||{};return{tasks:Array.isArray(x.tasks)?x.tasks:[],instr:x.instr||'',remark:x.remark||'',finished:!!x.finished,finishedAt:x.finishedAt||null}}
+let toastT;
+function toast(t){const s=$('save');s.textContent=t;s.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>s.classList.remove('on'),1800)}
+// Wijziging: eerst meteen op het scherm, dan verse stand ophalen, wijziging daarop toepassen en wegschrijven
+function save(d,fn){
+ const v=JSON.parse(JSON.stringify(day(d)));fn(v);days[d]=v;render();busy++;
+ chain=chain.then(async()=>{
+  await load().catch(()=>{});
+  const f=JSON.parse(JSON.stringify(day(d)));fn(f);f.date=d;f.updated=Date.now();
+  await rpc('sm_schrijf',{p_huis:code,p_datum:d,p_data:f});days[d]=f;toast('Opgeslagen');
+ }).catch(e=>{toast('Opslaan mislukt, controleer je internet');console.error(e)}).finally(()=>{busy--;if(!busy)safeRender()});
+}
+function safeRender(){const a=document.activeElement;if(a&&['instr','remark','tnote','aTxt'].includes(a.id))header();else render()}
+const byId=(v,id)=>v.tasks.find(t=>t.id===id);
+
+function setRole(r){role=r;ls.set('sm-role',r);openNote=null;render()}
+$('rOwner').onclick=()=>setRole('owner');$('rClean').onclick=()=>setRole('clean');
+const go=d=>{cur=d;openNote=null;render();scrollTo({top:0})};
+$('prev').onclick=()=>{const x=parse(cur);x.setDate(x.getDate()-1);go(ymd(x))};
+$('next').onclick=()=>{const x=parse(cur);x.setDate(x.getDate()+1);go(ymd(x))};
+$('today').onclick=()=>go(ymd(new Date()));
+$('pick').onchange=e=>{if(e.target.value)go(e.target.value)};
+
+function header(){
+ const t=ymd(new Date()),diff=Math.round((parse(cur)-parse(t))/864e5);
+ $('rel').textContent=diff===0?'Vandaag':diff===1?'Morgen':diff===-1?'Gisteren':diff>0?'Over '+diff+' dagen':Math.abs(diff)+' dagen geleden';
+ $('dTitle').textContent=fmtDay(cur);
+ $('pick').value=cur;
+ const v=day(cur),n=v.tasks.length,k=v.tasks.filter(x=>x.done).length;
+ $('pBar').style.width=(n?k/n*100:0)+'%';
+ $('pTxt').textContent=n?k+' van '+n+' klaar':'Geen taken';
+ $('rOwner').setAttribute('aria-pressed',role!=='clean');$('rClean').setAttribute('aria-pressed',role==='clean');
+}
+
+function taskRow(t,i,owner){
+ const meta=t.done?'Afgevinkt om '+hhmm(t.at):'Nog te doen';
+ const editing=openNote===t.id;
+ return `<li class="task${t.done?' done':''}">
+  <button class="chk" role="checkbox" aria-checked="${!!t.done}" data-tog="${esc(t.id)}" aria-label="${esc(t.t)}"${owner?' disabled title="De schoonmaakster vinkt dit af"':''}>${CHECK}</button>
+  <div class="tt"><span class="room">${esc(t.room||'Algemeen')}</span><br>${esc(t.t)}</div>
+  <div>${owner?`<button class="ghost del" data-del="${esc(t.id)}" aria-label="Verwijder ${esc(t.t)}">Verwijder</button>`:`<button class="ghost" data-note="${esc(t.id)}">${t.note?'Opmerking wijzigen':'Opmerking'}</button>`}</div>
+  ${owner?`<div class="meta">${meta}</div>`:''}
+  ${t.note&&!editing?`<div class="note"><b>Opmerking:</b> ${esc(t.note)}</div>`:''}
+  ${editing?`<div class="tn"><textarea id="tnote" placeholder="Bijvoorbeeld: schoonmaakmiddel is op">${esc(t.note||'')}</textarea><div class="row"><button class="btn" data-savenote="${esc(t.id)}">Bewaar opmerking</button><button class="ghost" data-cancel>Annuleer</button></div></div>`:''}
+ </li>`;
+}
+
+function recent(){
+ const t=ymd(new Date());
+ const list=Object.keys(days).filter(d=>day(d).tasks.length||day(d).remark).sort().reverse().slice(0,12);
+ if(!list.length)return '';
+ return `<section><h2>Recente en geplande dagen</h2><div class="days">${list.map(d=>{const v=day(d),n=v.tasks.length,k=v.tasks.filter(x=>x.done).length,notes=v.tasks.filter(x=>x.note).length+(v.remark?1:0);
+  return `<button class="dc" data-go="${esc(d)}" aria-current="${d===cur}"><b>${esc(fmtShort(d))}${d===t?' · vandaag':''}</b><span>${k} van ${n} klaar</span>${notes?`<span class="badge">${notes} opm.</span>`:''}<div class="mini"><i style="width:${n?k/n*100:0}%"></i></div></button>`}).join('')}</div></section>`;
+}
+
+function render(){
+ header();
+ const app=$('app');
+ if(!code){app.innerHTML=`<section style="margin-top:0"><h2>Welkom</h2><p>Deze app deelt één lijst tussen jou en je schoonmaakster. Maak een nieuwe lijst aan, of open de link die je hebt gekregen.</p><div class="row"><button class="btn y" id="mk">Nieuwe lijst aanmaken</button></div><p class="hint">Heb je een link of code gekregen? Plak de code hier.</p><form class="add" id="joinF" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="jCode" placeholder="Code" aria-label="Code"><button class="btn">Openen</button></form></section>`;return}
+ if(failed){app.innerHTML=`<p class="msg err">${esc(failed)}</p><div class="row"><button class="btn o" id="retry">Opnieuw proberen</button></div>`;return}
+ if(!loaded){app.innerHTML='<p class="msg">Lijst laden…</p>';return}
+ const owner=role!=='clean',v=day(cur);
+ const prevDay=Object.keys(days).filter(d=>d<cur&&day(d).tasks.length).sort().pop();
+ let h='';
+ if(owner){
+  h+=`<section style="margin-top:0"><h2>Taken voor deze dag</h2>
+   ${v.tasks.length?`<ul class="list">${v.tasks.map((t,i)=>taskRow(t,i,true)).join('')}</ul>`:`<p class="empty">Nog geen taken. Voeg ze hieronder toe${prevDay?' of neem de lijst van een vorige keer over':''}.</p>`}
+   <form class="add" id="addF"><select id="aRoom" aria-label="Ruimte">${ROOMS.map(r=>`<option>${esc(r)}</option>`).join('')}</select><input type="text" id="aTxt" placeholder="Nieuwe taak, bijv. ramen zemen" aria-label="Nieuwe taak" maxlength="160"><button class="btn">Voeg toe</button></form>
+   <div class="chips" aria-label="Snel toevoegen">${PRESETS.map((p,i)=>`<button class="chip" data-pre="${i}">+ ${esc(p[0])}</button>`).join('')}</div>
+   ${prevDay&&!v.tasks.length?`<div class="row"><button class="btn o" id="copy">Lijst van ${esc(fmtShort(prevDay))} overnemen</button></div>`:''}
+  </section>
+  <section><h2>Instructie voor de schoonmaakster</h2>
+   <textarea id="instr" placeholder="Bijvoorbeeld: sleutel ligt onder de mat, graag de kat niet buiten laten.">${esc(v.instr)}</textarea>
+   <p class="hint">Wordt bewaard zodra je buiten het veld klikt.</p></section>
+  <section><h2>Terugkoppeling</h2>
+   ${v.finished?`<div class="box"><p><b>Klaar gemeld</b> om ${esc(hhmm(v.finishedAt))}.</p></div>`:`<p class="hint">Nog niet klaar gemeld.</p>`}
+   ${v.remark?`<div class="box y" style="margin-top:10px"><p>${esc(v.remark)}</p></div>`:v.tasks.some(t=>t.note)?'':`<p class="hint">Nog geen opmerkingen.</p>`}
+   ${v.tasks.filter(t=>t.note).length?`<p class="hint" style="margin-top:10px">${v.tasks.filter(t=>t.note).length} opmerking(en) bij taken, zie hierboven.</p>`:''}
+  </section>`;
+ }else{
+  h+=`${v.instr?`<div class="box y"><p><b>Van de opdrachtgever:</b>\n${esc(v.instr)}</p></div>`:''}
+  <section${v.instr?'':' style="margin-top:0"'}><h2>Vandaag te doen</h2>
+   ${v.tasks.length?`<ul class="list">${v.tasks.map((t,i)=>taskRow(t,i,false)).join('')}</ul>`:'<p class="empty">Er staan voor deze dag geen taken klaar.</p>'}</section>
+  <section><h2>Opmerkingen voor de opdrachtgever</h2>
+   <textarea id="remark" placeholder="Bijvoorbeeld: de stofzuigerzak is vol, wc-papier bijna op.">${esc(v.remark)}</textarea>
+   <div class="row"><button class="btn y" id="finish">${v.finished?'Opnieuw klaar melden':'Ik ben klaar'}</button>${v.finished?`<span class="hint">Klaar gemeld om ${esc(hhmm(v.finishedAt))}</span>`:'<span class="hint">Opmerking wordt ook bewaard als je buiten het veld klikt.</span>'}</div>
+  </section>`;
+ }
+ h+=recent();
+ if(owner)h+=`<section><details><summary><b>Delen met de schoonmaakster</b></summary>
+   <p>Stuur haar deze link. Op haar telefoon kan ze hem openen en via het deelmenu op het beginscherm zetten.</p>
+   <div class="box"><p id="cLink">${esc(link('s'))}</p></div><div class="row"><button class="btn" data-copy="s">Kopieer link voor schoonmaakster</button><button class="btn o" data-copy="o">Kopieer link voor mezelf</button></div>
+   <p class="hint">Iedereen met deze link kan de lijst zien en wijzigen. Deel hem dus alleen met haar.</p></details></section>`;
+ app.innerHTML=h;
+ const tn=$('tnote');if(tn)tn.focus();
+}
+
+$('app').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const ds=b.dataset;
+ if(ds.tog!==undefined&&role==='clean'){const id=ds.tog,to=!byId(day(cur),id)?.done;save(cur,v=>{const t=byId(v,id);if(t){t.done=to;t.at=to?Date.now():null}})}
+ else if(ds.del!==undefined){const id=ds.del;save(cur,v=>{v.tasks=v.tasks.filter(t=>t.id!==id)})}
+ else if(ds.note!==undefined){openNote=ds.note;render()}
+ else if(ds.cancel!==undefined){openNote=null;render()}
+ else if(ds.savenote!==undefined){const id=ds.savenote,val=$('tnote').value.trim();openNote=null;save(cur,v=>{const t=byId(v,id);if(t)t.note=val})}
+ else if(ds.copy){const u=link(ds.copy);(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link gekopieerd'),()=>toast('Kopiëren lukte niet, selecteer de link zelf'))}
+ else if(b.id==='mk'){const a=new Uint8Array(24);crypto.getRandomValues(a);code=Array.from(a,x=>'abcdefghijkmnpqrstuvwxyz23456789'[x%32]).join('');ls.set('sm-code',code);setRole('owner');start()}
+ else if(b.id==='retry'){failed='';render();start()}
+ else if(ds.pre!==undefined){const p=PRESETS[+ds.pre],id=uid();e.preventDefault();save(cur,v=>v.tasks.push({id,t:p[0],room:p[1],done:false}))}
+ else if(ds.go){go(ds.go)}
+ else if(b.id==='copy'){const src=Object.keys(days).filter(d=>d<cur&&day(d).tasks.length).sort().pop();if(src){const tl=day(src).tasks.map(t=>({t:t.t,room:t.room})),ins=day(src).instr;save(cur,v=>{if(!v.tasks.length)v.tasks=tl.map(t=>({id:uid(),t:t.t,room:t.room,done:false}));if(!v.instr)v.instr=ins})}}
+ else if(b.id==='finish'){const r=$('remark').value.trim();save(cur,v=>{v.remark=r;v.finished=true;v.finishedAt=Date.now()})}
+});
+$('app').addEventListener('submit',e=>{
+ e.preventDefault();
+ if(e.target.id==='joinF'){let c=$('jCode').value.trim();const m=c.match(/k=([a-z0-9]+)/i);if(m)c=m[1];if(c.length<20){toast('Deze code klopt niet');return}code=c;ls.set('sm-code',c);if(!role)setRole('clean');start();return}
+ const txt=$('aTxt').value.trim(),room=$('aRoom').value;if(!txt)return;const id=uid();
+ save(cur,v=>v.tasks.push({id,t:txt,room,done:false}));
+ const r=$('aRoom');if(r)r.value=room;const a=$('aTxt');if(a)a.focus();
+});
+$('app').addEventListener('focusout',e=>{
+ const val=e.target.value?.trim();
+ if(e.target.id==='instr'&&val!==day(cur).instr)save(cur,v=>{v.instr=val});
+ if(e.target.id==='remark'&&val!==day(cur).remark&&!(e.relatedTarget&&e.relatedTarget.id==='finish'))save(cur,v=>{v.remark=val});
+});
+
+function link(r){return location.origin+location.pathname+'#k='+code+'&r='+r}
+let started=false;
+async function start(){
+ render();if(!code)return;
+ try{await load()}catch(e){console.error(e);if(!loaded)failed='De lijst kon niet worden geladen. Controleer je internetverbinding.'}
+ if(!role)role='owner';safeRender();
+ if(!started){started=true;
+  setInterval(()=>{if(code&&!busy&&!document.hidden)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})},15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code&&!busy)load().then(()=>{if(!busy)safeRender()}).catch(()=>{})});
+ }
+}
+start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
