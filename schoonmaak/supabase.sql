@@ -120,3 +120,8 @@ returns void language sql security definer set search_path = public as $$
   where naam = lower(trim(p_naam)) and rol = 'clean'
     and huis = (select huis from schoonmaak_gebruikers where token = p_token and rol = 'owner');
 $$;
+
+-- De app (zonder Supabase-login) mag alleen deze functies aanroepen
+grant execute on function public.sm_maak_huis(text, text), public.sm_login(text, text),
+  public.sm_lees(text), public.sm_schrijf(text, date, jsonb), public.sm_gebruikers(text),
+  public.sm_gebruiker_opslaan(text, text, text), public.sm_gebruiker_weg(text, text) to anon, authenticated;
