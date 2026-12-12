@@ -1048,7 +1048,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-53";
+const APP_V="v6-54";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -2678,18 +2678,36 @@ function playClip(hanzi, clip, onFail){
         buf=>{ bufCache[hanzi]=buf; start(buf); },
         ()=>onFail());
     };
-    if(audioCtx.state==="suspended"){
-      // Pas afspelen als de geluidscontext echt actief is
-      let klaar=false;
-      const door=()=>{ if(!klaar){ klaar=true; gaDoor(); } };
-      try{
-        const p=audioCtx.resume();
-        if(p&&p.then) p.then(door, door);
-      }catch(e){}
-      setTimeout(door, 400);
+    if(audioCtx.state!=="running"){
+      // Na vergrendelen (vooral iPhone) is de context 'suspended' of 'interrupted';
+      // eerst wakker maken, en lukt dat niet: herstart de geluidscontext
+      let stap=0;
+      const probeer=()=>{
+        if(audioCtx&&audioCtx.state==="running"){ gaDoor(); return; }
+        if(stap>=2){ gaDoor(); return; }
+        stap++;
+        if(stap===2){
+          try{ if(audioCtx&&audioCtx.close) audioCtx.close().catch(function(){}); }catch(e){}
+          try{ audioCtx=new AC(); }catch(e){ onFail(); return; }
+        }
+        let klaar=false;
+        const door=()=>{ if(!klaar){ klaar=true; probeer(); } };
+        try{
+          const p=audioCtx.resume();
+          if(p&&p.then) p.then(door, door); else door();
+        }catch(e){ door(); }
+        setTimeout(door, 400);
+      };
+      probeer();
     } else gaDoor();
   }catch(e){ onFail(); }
 }
+
+try{
+  document.addEventListener&&document.addEventListener("visibilitychange",function(){
+    try{ if(!document.hidden && audioCtx && audioCtx.state!=="running" && audioCtx.resume) audioCtx.resume().catch(function(){}); }catch(e){}
+  });
+}catch(e){}
 
 // ─── UITSPRAAK ────────────────────────────────────────────────────────────────
 // Knoppen verschijnen als er een Chinese stem of een lerares-opname is
@@ -2771,6 +2789,7 @@ function showTab(id, btn){
   if(id==="bakjes") bakjesShow();
   if(id==="schrijf"&&!schrState){ if(!herstelSchrijf()) startSchrijf(); }
   if(id==="zn") znShow();
+  try{ localStorage.setItem("vocab_tab", id); }catch(e){}
 }
 
 // ─── FLASH ────────────────────────────────────────────────────────────────────
@@ -4364,6 +4383,15 @@ populateSelect(document.getElementById("bank-cat"),"Alle");
 populateSelect(document.getElementById("paren-cat"),"Alle");
 populateSelect(document.getElementById("schrijf-cat"),"Alle",CATS.slice(0,1).concat(["✍️ Fouten","🤖 Zelf schrijven"],CATS.slice(1)));
 populateSelect(document.getElementById("bakjes-bron"),"Alle",["Alle"].concat(CATS.filter(c=>c!=="Alle"&&c.indexOf("📦")!==0&&c!=="🟢 Makkelijk")));
+// Ga verder op de tab waar je was gebleven
+try{
+  const vorigeTab=localStorage.getItem("vocab_tab");
+  if(vorigeTab && vorigeTab!=="flash" && document.getElementById("screen-"+vorigeTab)){
+    let tabKnop=null;
+    document.querySelectorAll(".tab").forEach(b=>{ const oc=b.getAttribute&&b.getAttribute("onclick"); if(oc&&oc.indexOf("'"+vorigeTab+"'")>=0) tabKnop=b; });
+    if(tabKnop) showTab(vorigeTab, tabKnop);
+  }
+}catch(e){}
 (function(){const mb=document.getElementById("mic-btn"); if(mb) mb.classList.toggle("aan",alleenMic);})();
 buildDeck();
 renderBank();
