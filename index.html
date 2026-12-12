@@ -1048,7 +1048,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-54";
+const APP_V="v6-55";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1223,7 +1223,7 @@ async function verwerkEersteSnap(){
       localStorage.setItem("vocab_offline", JSON.stringify(words));
       localStorage.setItem("vocab_offline_t", String(remote.t||Date.now()));
     }catch(e){}
-    buildDeck(); renderBank(); updateHeader();
+    if(!herstelFlash()) buildDeck(); renderBank(); updateHeader();
   } else {
     lastCloudT=(remote&&remote.t)||0;
     charsUnion(remote&&remote.chars);
@@ -1289,7 +1289,7 @@ async function syncFromCloud(){
       localStorage.setItem("vocab_offline", JSON.stringify(words));
       localStorage.setItem("vocab_offline_t", String(remote.t||Date.now()));
     }catch(e){}
-    buildDeck(); renderBank(); updateHeader();
+    if(!herstelFlash()) buildDeck(); renderBank(); updateHeader();
     diagEvent("sync: account-versie overgenomen");
   }catch(e){}
 }
@@ -2796,6 +2796,29 @@ function showTab(id, btn){
 function initFlashSelects(){
   populateSelect(document.getElementById("flash-cat"), flashCat);
 }
+function bewaarFlashSess(){
+  try{
+    if(!deck||!deck.length) return;
+    localStorage.setItem("vocab_flash_sess", JSON.stringify({cat:flashCat, dir:flashDir, ids:deck.map(w=>w.h), idx:deckIdx, t:Date.now()}));
+  }catch(e){}
+}
+function herstelFlash(){
+  let s=null;
+  try{ s=JSON.parse(localStorage.getItem("vocab_flash_sess")||"null"); }catch(e){}
+  if(!s||!Array.isArray(s.ids)||!s.ids.length) return false;
+  const perH={}; words.forEach(w=>{ if(!perH[w.h]) perH[w.h]=w; });
+  const pool=s.ids.map(h=>perH[h]).filter(Boolean);
+  if(pool.length<1) return false;
+  const sel=document.getElementById("flash-cat");
+  if(sel&&s.cat){ sel.value=s.cat; }
+  flashCat=(sel&&sel.value)||s.cat||"Alle";
+  flashDir=(s.dir==="nl")?"nl":"cn";
+  const db=document.getElementById("dir-btn");
+  if(db) db.textContent=flashDir==="cn"?"🇨🇳→🇳🇱":"🇳🇱→🇨🇳";
+  deck=pool; deckIdx=Math.min(Math.max(0,s.idx|0),pool.length-1); flipped=false;
+  renderFlash();
+  return true;
+}
 function buildDeck(){
   flashCat=document.getElementById("flash-cat").value;
   let pool=getPool(flashCat);
@@ -2805,6 +2828,7 @@ function buildDeck(){
   const metBakje=shuffle(pool.filter(w=>w.basket||w.hard||w.easy||w.oef));
   deck=zonderBakje.concat(metBakje); deckIdx=0; flipped=false;
   renderFlash();
+  bewaarFlashSess();
 }
 function renderFlash(){
   const card=deck[deckIdx]||null;
@@ -2902,8 +2926,8 @@ function autoSpeak(){
   }catch(e){}
 }
 function flipCard(){ if(!deck[deckIdx]) return; flipped=!flipped; renderFlash(); if(flipped&&flashDir==="nl") autoSpeak(); }
-function prevCard(){ if(deckIdx>0){deckIdx--;flipped=false;renderFlash(); if(flashDir==="cn") autoSpeak();} }
-function nextCard(){ if(deckIdx<deck.length-1){deckIdx++;flipped=false;renderFlash(); if(flashDir==="cn") autoSpeak();} }
+function prevCard(){ if(deckIdx>0){deckIdx--;flipped=false;renderFlash(); if(flashDir==="cn") autoSpeak(); bewaarFlashSess();} }
+function nextCard(){ if(deckIdx<deck.length-1){deckIdx++;flipped=false;renderFlash(); if(flashDir==="cn") autoSpeak(); bewaarFlashSess();} }
 function toggleDir(){ flashDir=flashDir==="cn"?"nl":"cn"; document.getElementById("dir-btn").textContent=flashDir==="cn"?"🇨🇳→🇳🇱":"🇳🇱→🇨🇳"; buildDeck(); }
 function toggleSkip(){
   skipMastered=!skipMastered;
@@ -4393,7 +4417,7 @@ try{
   }
 }catch(e){}
 (function(){const mb=document.getElementById("mic-btn"); if(mb) mb.classList.toggle("aan",alleenMic);})();
-buildDeck();
+if(!herstelFlash()) buildDeck();
 renderBank();
 updateHeader();
 </script>
