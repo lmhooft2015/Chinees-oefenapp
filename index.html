@@ -136,14 +136,17 @@
   .bk-knop{color:var(--red);font-weight:700;font-size:14px}
   .bk-uitleg{color:#666;font-size:13px;line-height:1.5;margin-top:14px;padding:0 4px}
   #bk-kop{text-align:center;color:#666;font-size:14px;margin-bottom:10px}
-  #bk-kaart{background:var(--surface);border:1px solid var(--border);border-radius:16px;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;cursor:pointer;text-align:center}
-  .bk-hanzi{font-size:44px;line-height:1.2}
-  .bk-py{font-size:19px;color:var(--red);font-weight:600}
-  .bk-nl{font-size:22px;font-weight:600}
-  #bk-onder{border-top:1px solid var(--border);padding-top:12px;width:100%;font-size:18px}
+  #bk-kaart{background:var(--surface);border-radius:18px;min-height:200px;box-shadow:0 10px 24px -16px rgba(16,24,40,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px 22px;cursor:pointer;text-align:center}
+  #bk-label{font-size:12px;color:var(--grey);margin-bottom:12px}
+  #bk-main{font-size:50px;font-weight:800;color:var(--dark);line-height:1.15;margin-bottom:8px;letter-spacing:-.01em}
+  #bk-main.small{font-size:28px}
+  #bk-sub{font-size:18px;color:var(--red);font-weight:600}
+  #bk-onder{margin-top:12px;font-size:22px;font-weight:600;color:var(--dark)}
+  #bk-onder .bk-py2{font-size:18px;color:var(--red);font-weight:600}
   #bk-onder.verborgen{display:none}
-  #bk-tip{color:#999;font-size:12px}
-  #bk-speak{margin-top:2px}
+  #bk-tip{font-size:12px;color:#B6BAC1;margin-top:18px}
+  #bk-speak{margin-top:14px}
+  #bk-nav{margin-top:10px}
   #bakjes-oefen .schrijf-knoppen{margin-top:14px}
   #schrijf-feedback{min-height:24px;margin:12px 0;font-size:15px;line-height:1.6}
   #schrijf-feedback.goed{color:#1E7E43}
@@ -498,15 +501,20 @@
     <div id="bakjes-oefen" style="display:none">
       <div id="bk-kop"></div>
       <div id="bk-kaart" onclick="bkFlip()">
-        <div id="bk-boven"></div>
+        <div id="bk-label">Chinees</div>
+        <div id="bk-main"></div>
+        <div id="bk-sub"></div>
         <div id="bk-onder" class="verborgen"></div>
         <button class="btn-sm" id="bk-speak" onclick="bkSpeelEv(event)">🔊 Uitspraak</button>
-        <div id="bk-tip">tik om om te draaien</div>
+        <div id="bk-tip">Tik om te onthullen →</div>
       </div>
       <div class="schrijf-knoppen" id="bk-acties">
         <button id="bk-promo" onclick="bkPromoveer()"></button>
-        <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
         <button id="bk-terug1" onclick="bkTerugNaar1()">↩️ Naar bakje 1</button>
+      </div>
+      <div class="schrijf-knoppen" id="bk-nav">
+        <button id="bk-vorige" onclick="bkVorige()">← Vorige</button>
+        <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
       </div>
       <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
     </div>
@@ -1276,7 +1284,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-56";
+const APP_V="v6-57";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -2493,6 +2501,7 @@ function vulBakje1(){
 }
 function bakjesShow(){
   vulBakje1();
+  if(!bkState) herstelBk();
   if(bkState){ bkOefenToon(); } else { renderBakjes(); }
 }
 function renderBakjes(){
@@ -2511,6 +2520,24 @@ function bakjesBronWissel(){
   const sel=document.getElementById("bakjes-bron");
   bakjesBron=(sel&&sel.value)||"Alle";
   vulBakje1(); renderBakjes();
+}
+function bewaarBkSess(){
+  try{ if(bkState&&bkState.lijst&&bkState.lijst.length) localStorage.setItem("vocab_bk_sess", JSON.stringify({bak:bkState.bak,lijst:bkState.lijst,idx:bkState.idx,dir:bkState.dir,t:Date.now()})); }catch(e){}
+}
+function herstelBk(){
+  let s=null;
+  try{ s=JSON.parse(localStorage.getItem("vocab_bk_sess")||"null"); }catch(e){}
+  if(!s||!s.bak||!Array.isArray(s.lijst)||!s.lijst.length) return false;
+  const lijst=s.lijst.filter(h=>words.some(w=>w.h===h&&(w.lb|0)===s.bak));
+  if(!lijst.length){ try{localStorage.removeItem("vocab_bk_sess");}catch(e){} return false; }
+  bkState={bak:s.bak,lijst:lijst,idx:Math.min(Math.max(0,s.idx|0),lijst.length-1),dir:(s.dir==="nl")?"nl":"cn",om:false};
+  return true;
+}
+function bkVorige(){
+  if(!bkState) return;
+  bkState.idx--;
+  if(bkState.idx<0) bkState.idx=bkState.lijst.length-1;
+  bkToon(true);
 }
 function bkStart(n){
   const lijst=shuffle(words.filter(w=>(w.lb|0)===n).map(w=>w.h));
@@ -2532,15 +2559,25 @@ function bkWoord(){
 function bkToon(metAudio){
   const w=bkWoord(); if(!w){ bkNaWijziging(); return; }
   bkState.om=false;
-  const bo=document.getElementById("bk-boven"), on=document.getElementById("bk-onder");
-  if(bkState.dir==="cn"){ bo.innerHTML='<div class="bk-hanzi">'+escAi(w.h)+'</div><div class="bk-py">'+escAi(w.p)+'</div>'; on.innerHTML=escAi(w.nl); }
-  else { bo.innerHTML='<div class="bk-nl">'+escAi(w.nl)+'</div>'; on.innerHTML='<div class="bk-hanzi">'+escAi(w.h)+'</div><div class="bk-py">'+escAi(w.p)+'</div>'; }
-  on.classList.add("verborgen");
-  document.getElementById("bk-tip").style.display="";
+  const lb=document.getElementById("bk-label"), mn=document.getElementById("bk-main"), sb=document.getElementById("bk-sub"), on=document.getElementById("bk-onder");
+  if(bkState.dir==="cn"){
+    if(lb) lb.textContent="Chinees";
+    if(mn){ mn.className=""; mn.innerHTML=escAi(w.h); }
+    if(sb) sb.textContent=w.p;
+    if(on) on.innerHTML=escAi(w.nl);
+  } else {
+    if(lb) lb.textContent="Nederlands";
+    if(mn){ mn.className="small"; mn.innerHTML=escAi(w.nl); }
+    if(sb) sb.textContent="";
+    if(on) on.innerHTML=escAi(w.h)+'<br><span class="bk-py2">'+escAi(w.p)+"</span>";
+  }
+  if(on) on.classList.add("verborgen");
+  const tip=document.getElementById("bk-tip"); if(tip){ tip.style.display=""; tip.textContent="Tik om te onthullen →"; }
+  const sp=document.getElementById("bk-speak"); if(sp) sp.style.display=canSpeak(w.h)?"":"none";
   document.getElementById("bk-promo").textContent=(bkState.bak===3)?"✅ Naar 🟢 Makkelijk":"⬆️ Naar bakje "+(bkState.bak+1);
   document.getElementById("bk-terug1").style.display=(bkState.bak>1)?"":"none";
-  const sp=document.getElementById("bk-speak"); if(sp) sp.style.display=canSpeak(w.h)?"":"none";
   document.getElementById("bk-kop").textContent="📦 Bakje "+bkState.bak+" · woord "+(bkState.idx+1)+" van "+bkState.lijst.length;
+  bewaarBkSess();
   if(metAudio&&bkState.dir==="cn"&&canSpeak(w.h)){ try{speak(w.h);}catch(e){} }
 }
 function bkFlip(){
@@ -2590,13 +2627,14 @@ function bkNaWijziging(){
   bkState.lijst=bkState.lijst.filter(h=>words.some(w=>w.h===h&&(w.lb|0)===bkState.bak));
   if(!bkState.lijst.length){
     const b=bkState.bak; bkState=null;
+    try{localStorage.removeItem("vocab_bk_sess");}catch(e){}
     toast(b===3?"Bakje 3 leeg — alles naar 🟢 Makkelijk! 🎉":"Bakje "+b+" is leeg! 🎉");
     vulBakje1(); renderBakjes(); return;
   }
   if(bkState.idx>=bkState.lijst.length) bkState.idx=0;
   bkToon(true);
 }
-function bkStop(){ bkState=null; vulBakje1(); renderBakjes(); }
+function bkStop(){ bkState=null; try{localStorage.removeItem("vocab_bk_sess");}catch(e){} vulBakje1(); renderBakjes(); }
 
 
 // ─── 🤖 ZELF SCHRIJVEN: eigen zinnen, AI controleert en verbetert ───────────
