@@ -132,6 +132,7 @@
   .bk-rij{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:10px;cursor:pointer}
   .bk-rij.leeg{opacity:.55;cursor:default}
   .bk-naam{font-weight:700;font-size:16px;flex:1}
+  .bk-dir{font-weight:600;font-size:12px;color:#888;margin-left:6px}
   .bk-tel{color:#666;font-size:14px}
   .bk-knop{color:var(--red);font-weight:700;font-size:14px}
   .bk-uitleg{color:#666;font-size:13px;line-height:1.5;margin-top:14px;padding:0 4px}
@@ -1195,7 +1196,7 @@ const STARTER=[
 {p:"Wǒ lái",h:"我来",nl:"laat mij maar / ik doe het",cat:"Uitdrukkingen"},
 ];
 
-const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","📦 Bakje 1","📦 Bakje 2","📦 Bakje 3","Basis","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
+const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","📦 Bakje 1","📦 Bakje 2","📦 Bakje 3","📦 Bakje 4","📦 Bakje 5","📦 Bakje 6","Basis","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let words=[], deck=[], deckIdx=0, flipped=false, flashDir="cn", skipMastered=false;
@@ -1284,7 +1285,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-57";
+const APP_V="v6-58";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1448,7 +1449,9 @@ async function verwerkEersteSnap(){
   const localT=parseInt(localStorage.getItem("vocab_offline_t")||"0",10)||0;
   if(remote&&Array.isArray(remote.words)&&remote.words.length&&!touchedSinceLoad&&(wasFresh||(remote.t||0)>localT)){
     // Account-versie is actueler (of deze browser was leeg): neem over (als schrijfbare kopieën)
-    const m=mergeStored(remote.words.map(w=>Object.assign({},w)));
+    const kopie=remote.words.map(w=>Object.assign({},w));
+    if((remote.lbv|0)<2) lbMigreer(kopie);
+    const m=mergeStored(kopie);
     words=m.list;
     lastCloudT=remote.t||0;
     pendingSave=false;
@@ -1485,7 +1488,7 @@ async function doCloudSave(){
   const t=Date.now();
   const payload=words.map(w=>Object.assign({},w));  // bevroren kopie van dit moment
   try{
-    const payloadDoc={words:payload, t:t, chars:Array.from(charsKnown)};
+    const payloadDoc={words:payload, t:t, chars:Array.from(charsKnown), lbv:2};
     try{ const zr=localStorage.getItem("zinnen"); if(zr){ const z=JSON.parse(zr); if(z&&z.items&&z.items.length) payloadDoc.zinnen=z; } }catch(ez){}
     try{ payloadDoc.sf=Array.from(schrFouten); }catch(es){}
     await cloudRef.set(payloadDoc);
@@ -1506,7 +1509,9 @@ async function syncFromCloud(){
     if(!remote||!Array.isArray(remote.words)||!remote.words.length) return;
     if(pendingSave||cloudBusy) return;
     if((remote.t||0)<=lastCloudT) return;
-    const m=mergeStored(remote.words.map(w=>Object.assign({},w)));
+    const kopie=remote.words.map(w=>Object.assign({},w));
+    if((remote.lbv|0)<2) lbMigreer(kopie);
+    const m=mergeStored(kopie);
     const eigen=words;                    // huidige staat vóór overname
     words=m.list; lastCloudT=remote.t||0;
     charsUnion(remote.chars);
@@ -1582,6 +1587,9 @@ function getPool(cat){
   if(cat==="📦 Bakje 1") return basis.filter(w=>(w.lb|0)===1);
   if(cat==="📦 Bakje 2") return basis.filter(w=>(w.lb|0)===2);
   if(cat==="📦 Bakje 3") return basis.filter(w=>(w.lb|0)===3);
+  if(cat==="📦 Bakje 4") return basis.filter(w=>(w.lb|0)===4);
+  if(cat==="📦 Bakje 5") return basis.filter(w=>(w.lb|0)===5);
+  if(cat==="📦 Bakje 6") return basis.filter(w=>(w.lb|0)===6);
   if(cat==="Alle") return basis;
   return basis.filter(w=>w.cat===cat);
 }
@@ -2477,7 +2485,18 @@ function toggleSchrDir(){
 }
 
 // ─── 📦 LEERBAKJES: max 20/40/60, zelf doorschuiven, bakje 3 → 🟢 Makkelijk ──
-const LB_MAX={1:20,2:40,3:60};
+const LB_MAX={1:20,2:20,3:40,4:40,5:60,6:60};
+const LB_DIR={1:"cn",2:"nl",3:"cn",4:"nl",5:"cn",6:"nl"};
+function lbMigreer(lijst){ lijst.forEach(w=>{ if(w.lb===3) w.lb=5; else if(w.lb===2) w.lb=3; }); return lijst; }
+function lbMigreerLokaal(){
+  try{
+    if(localStorage.getItem("vocab_lb_v")!=="2"){
+      lbMigreer(words);
+      localStorage.setItem("vocab_lb_v","2");
+      save();
+    }
+  }catch(e){}
+}
 let bakjesBron="Alle";
 let bkState=null; // {bak,lijst(hanzi),idx,dir,om}
 function telLb(n){ return words.filter(w=>(w.lb|0)===n).length; }
@@ -2511,10 +2530,10 @@ function renderBakjes(){
   ov.style.display="";
   const rij=n=>{
     const t=telLb(n);
-    return '<div class="bk-rij'+(t?'':' leeg')+'" onclick="bkStart('+n+')"><div class="bk-naam">📦 Bakje '+n+'</div><div class="bk-tel">'+t+' / '+LB_MAX[n]+'</div><div class="bk-knop">'+(t?'Oefenen →':'leeg')+'</div></div>';
+    return '<div class="bk-rij'+(t?'':' leeg')+'" onclick="bkStart('+n+')"><div class="bk-naam">📦 Bakje '+n+' <span class="bk-dir">'+(LB_DIR[n]==="cn"?"🇨🇳→🇳🇱":"🇳🇱→🇨🇳")+'</span></div><div class="bk-tel">'+t+' / '+LB_MAX[n]+'</div><div class="bk-knop">'+(t?'Oefenen →':'leeg')+'</div></div>';
   };
-  ov.innerHTML=rij(1)+rij(2)+rij(3)+
-    '<div class="bk-uitleg">Nieuwe woorden stromen vanzelf in bakje 1 (bron: '+escAi(bakjesBron)+'). Weet je een woord? Schuif het door met de knop. Uit bakje 3 gaat het naar 🟢 Makkelijk. Kwijt? Zet het met ↩️ terug in bakje 1.</div>';
+  ov.innerHTML=rij(1)+rij(2)+rij(3)+rij(4)+rij(5)+rij(6)+
+    '<div class="bk-uitleg">Nieuwe woorden stromen vanzelf in bakje 1 (bron: '+escAi(bakjesBron)+'). Weet je een woord? Schuif het door met de knop. De richting ligt per bakje vast: 🇨🇳→🇳🇱 in bakje 1, 3 en 5, en 🇳🇱→🇨🇳 in bakje 2, 4 en 6. Uit bakje 6 gaat een woord naar 🟢 Makkelijk. Kwijt? Zet het met ↩️ terug in bakje 1.</div>';
 }
 function bakjesBronWissel(){
   const sel=document.getElementById("bakjes-bron");
@@ -2530,7 +2549,7 @@ function herstelBk(){
   if(!s||!s.bak||!Array.isArray(s.lijst)||!s.lijst.length) return false;
   const lijst=s.lijst.filter(h=>words.some(w=>w.h===h&&(w.lb|0)===s.bak));
   if(!lijst.length){ try{localStorage.removeItem("vocab_bk_sess");}catch(e){} return false; }
-  bkState={bak:s.bak,lijst:lijst,idx:Math.min(Math.max(0,s.idx|0),lijst.length-1),dir:(s.dir==="nl")?"nl":"cn",om:false};
+  bkState={bak:s.bak,lijst:lijst,idx:Math.min(Math.max(0,s.idx|0),lijst.length-1),dir:LB_DIR[s.bak]||"cn",om:false};
   return true;
 }
 function bkVorige(){
@@ -2542,13 +2561,13 @@ function bkVorige(){
 function bkStart(n){
   const lijst=shuffle(words.filter(w=>(w.lb|0)===n).map(w=>w.h));
   if(!lijst.length){ toast("Bakje "+n+" is leeg"); return; }
-  bkState={bak:n,lijst:lijst,idx:0,dir:"cn",om:false};
+  bkState={bak:n,lijst:lijst,idx:0,dir:LB_DIR[n]||"cn",om:false};
   bkOefenToon();
 }
 function bkOefenToon(){
   document.getElementById("bakjes-overzicht").style.display="none";
   document.getElementById("bakjes-oefen").style.display="";
-  const db=document.getElementById("bk-dir-btn"); if(db){ db.style.display=""; db.textContent=(bkState.dir==="cn")?"🇨🇳→🇳🇱":"🇳🇱→🇨🇳"; }
+  const db=document.getElementById("bk-dir-btn"); if(db) db.style.display="none";
   bkToon(true);
 }
 function bkWoord(){
@@ -2574,7 +2593,7 @@ function bkToon(metAudio){
   if(on) on.classList.add("verborgen");
   const tip=document.getElementById("bk-tip"); if(tip){ tip.style.display=""; tip.textContent="Tik om te onthullen →"; }
   const sp=document.getElementById("bk-speak"); if(sp) sp.style.display=canSpeak(w.h)?"":"none";
-  document.getElementById("bk-promo").textContent=(bkState.bak===3)?"✅ Naar 🟢 Makkelijk":"⬆️ Naar bakje "+(bkState.bak+1);
+  document.getElementById("bk-promo").textContent=(bkState.bak===6)?"✅ Naar 🟢 Makkelijk":"⬆️ Naar bakje "+(bkState.bak+1);
   document.getElementById("bk-terug1").style.display=(bkState.bak>1)?"":"none";
   document.getElementById("bk-kop").textContent="📦 Bakje "+bkState.bak+" · woord "+(bkState.idx+1)+" van "+bkState.lijst.length;
   bewaarBkSess();
@@ -2602,7 +2621,7 @@ function bkVolgende(){
 }
 function bkPromoveer(){
   const w=bkWoord(); if(!w||!bkState) return;
-  if(bkState.bak===3){
+  if(bkState.bak===6){
     zetLb(w,0);
     const w2=words.find(x=>x.id===w.id);
     if(w2&&!w2.easy) zetBakje(w2,"easy");
@@ -2628,7 +2647,7 @@ function bkNaWijziging(){
   if(!bkState.lijst.length){
     const b=bkState.bak; bkState=null;
     try{localStorage.removeItem("vocab_bk_sess");}catch(e){}
-    toast(b===3?"Bakje 3 leeg — alles naar 🟢 Makkelijk! 🎉":"Bakje "+b+" is leeg! 🎉");
+    toast(b===6?"Bakje 6 leeg — alles naar 🟢 Makkelijk! 🎉":"Bakje "+b+" is leeg! 🎉");
     vulBakje1(); renderBakjes(); return;
   }
   if(bkState.idx>=bkState.lijst.length) bkState.idx=0;
@@ -3710,6 +3729,9 @@ function openModal(){
   const l1code=words.filter(w=>(w.lb|0)===1).map(w=>w.p).join("|");
   const l2code=words.filter(w=>(w.lb|0)===2).map(w=>w.p).join("|");
   const l3code=words.filter(w=>(w.lb|0)===3).map(w=>w.p).join("|");
+  const l4code=words.filter(w=>(w.lb|0)===4).map(w=>w.p).join("|");
+  const l5code=words.filter(w=>(w.lb|0)===5).map(w=>w.p).join("|");
+  const l6code=words.filter(w=>(w.lb|0)===6).map(w=>w.p).join("|");
   let code="";
   if(bcode) code+="BAKJE:"+bcode;
   if(hcode) code+=(code?"\n":"")+"MOEILIJK:"+hcode;
@@ -3718,9 +3740,12 @@ function openModal(){
   if(l1code) code+=(code?"\n":"")+"LEER1:"+l1code;
   if(l2code) code+=(code?"\n":"")+"LEER2:"+l2code;
   if(l3code) code+=(code?"\n":"")+"LEER3:"+l3code;
+  if(l4code) code+=(code?"\n":"")+"LEER4:"+l4code;
+  if(l5code) code+=(code?"\n":"")+"LEER5:"+l5code;
+  if(l6code) code+=(code?"\n":"")+"LEER6:"+l6code;
   document.getElementById("export-code").textContent=code||"(alle bakjes zijn leeg)";
   const mcc=document.getElementById("modal-code-count");
-  mcc.dataset.basis="⭐ "+words.filter(w=>w.basket).length+" · 🔥 "+words.filter(w=>w.hard).length+" · 🟢 "+words.filter(w=>w.easy).length+" · 🎯 "+words.filter(w=>w.oef).length+" · 📦 "+words.filter(w=>(w.lb|0)===1).length+"/"+words.filter(w=>(w.lb|0)===2).length+"/"+words.filter(w=>(w.lb|0)===3).length;
+  mcc.dataset.basis="⭐ "+words.filter(w=>w.basket).length+" · 🔥 "+words.filter(w=>w.hard).length+" · 🟢 "+words.filter(w=>w.easy).length+" · 🎯 "+words.filter(w=>w.oef).length+" · 📦 "+[1,2,3,4,5,6].map(n=>words.filter(w=>(w.lb|0)===n).length).join("/");
   mcc.textContent=mcc.dataset.basis+"  ·  💾 "+cloudStatus+"  ·  "+APP_V+(laatsteFout?"  ·  ⚠️ "+laatsteFout:"");
   document.getElementById("copy-btn").textContent="📋 Kopieer code";
   document.getElementById("copy-btn").classList.remove("ok");
@@ -3762,7 +3787,7 @@ function copyCode(){
 function doImport(){
   const raw=document.getElementById("import-paste").value.trim();
   if(!raw) return;
-  let bas=null, hard=null, easy=null, oef=null, l1=null, l2=null, l3=null;
+  let bas=null, hard=null, easy=null, oef=null, l1=null, l2=null, l3=null, l4=null, l5=null, l6=null;
   raw.split(/\n+/).forEach(line=>{
     line=line.trim(); if(!line) return;
     if(/^BAKJE\s*:/i.test(line)) bas=line.replace(/^BAKJE\s*:/i,"");
@@ -3772,18 +3797,21 @@ function doImport(){
     else if(/^LEER1\s*:/i.test(line)) l1=line.replace(/^LEER1\s*:/i,"");
     else if(/^LEER2\s*:/i.test(line)) l2=line.replace(/^LEER2\s*:/i,"");
     else if(/^LEER3\s*:/i.test(line)) l3=line.replace(/^LEER3\s*:/i,"");
+    else if(/^LEER4\s*:/i.test(line)) l4=line.replace(/^LEER4\s*:/i,"");
+    else if(/^LEER5\s*:/i.test(line)) l5=line.replace(/^LEER5\s*:/i,"");
+    else if(/^LEER6\s*:/i.test(line)) l6=line.replace(/^LEER6\s*:/i,"");
     else if(bas===null) bas=line;  // oude code zonder prefix = bakje
   });
   const toSet=s=>new Set((s||"").split("|").map(x=>x.trim().toLowerCase()).filter(Boolean));
   const bs=toSet(bas), hs=toSet(hard), es=toSet(easy), os=toSet(oef);
-  const ls1=toSet(l1), ls2=toSet(l2), ls3=toSet(l3);
+  const ls1=toSet(l1), ls2=toSet(l2), ls3=toSet(l3), ls4=toSet(l4), ls5=toSet(l5), ls6=toSet(l6);
   words=words.map(w=>{
     const k=(w.p||"").toLowerCase(); const nw={...w};
     if(bas!==null)  nw.basket=bs.has(k);
     if(hard!==null) nw.hard=hs.has(k);
     if(easy!==null) nw.easy=es.has(k);
     if(oef!==null)  nw.oef=os.has(k);
-    [[l1,ls1,1],[l2,ls2,2],[l3,ls3,3]].forEach(([src,set,n])=>{
+    [[l1,ls1,1],[l2,ls2,2],[l3,ls3,3],[l4,ls4,4],[l5,ls5,5],[l6,ls6,6]].forEach(([src,set,n])=>{
       if(src!==null){ if(set.has(k)) nw.lb=n; else if((nw.lb|0)===n) delete nw.lb; }
     });
     return nw;
@@ -4854,6 +4882,7 @@ showTab('oefenen');
 load();
 loadChars();
 naLoad();
+lbMigreerLokaal();
 initCloud();
 initVoices();
 initFlashSelects();
