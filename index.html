@@ -1287,7 +1287,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-61";
+const APP_V="v6-62";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -2487,7 +2487,7 @@ function toggleSchrDir(){
 }
 
 // ─── 📦 LEERBAKJES: max 20/40/60, zelf doorschuiven, bakje 3 → 🟢 Makkelijk ──
-const LB_MAX={1:20,2:20,3:40,4:40,5:60,6:60};
+const LB_MAX={1:20,2:40,3:60,4:60,5:60,6:60};
 const LB_DIR={1:"cn",2:"nl",3:"cn",4:"nl",5:"cn",6:"nl"};
 function lbMigreer(lijst){ lijst.forEach(w=>{ if(w.lb===3) w.lb=5; else if(w.lb===2) w.lb=3; }); return lijst; }
 function lbMigreerLokaal(){
