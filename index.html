@@ -328,6 +328,7 @@
     background:var(--red);color:#fff;font-weight:700;font-size:14px}
   #copy-btn:active{background:var(--red-deep)}
   #copy-btn.ok{background:var(--green)}
+  #ververs-btn{width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--dark);font-weight:700;font-size:14px}
   #dl-btn{width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid var(--red-line);background:var(--red-soft);color:var(--red);font-weight:700;font-size:14px}
   #modal-code-count{color:var(--grey);font-size:11px;text-align:center;margin-top:8px}
   #import-section{display:none}
@@ -660,6 +661,7 @@
   </div>
   <div id="modal-code-count"></div>
       <button id="dl-btn" onclick="downloadOffline()" style="display:none">✈️ Vliegtuig-versie opslaan (werkt zonder internet)</button>
+      <button id="ververs-btn" onclick="appVerversen()">🔄 Nieuwste versie ophalen</button>
     </div>
     <div id="import-section">
       <p class="modal-text">Plak hier je eerder gekopieerde bakje-code om je woorden te herstellen.</p>
@@ -1285,7 +1287,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-60";
+const APP_V="v6-61";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -3336,6 +3338,20 @@ function b64naarBytes(dataUri){
   for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
   return arr.buffer;
 }
+async function appVerversen(){
+  toast("Nieuwste versie ophalen…");
+  try{
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+      const regs=await navigator.serviceWorker.getRegistrations();
+      for(const r of regs){ try{ await r.unregister(); }catch(e){} }
+    }
+    if(window.caches&&caches.keys){
+      const ks=await caches.keys();
+      for(const k of ks){ if(k.indexOf("oefenapp-")===0){ try{ await caches.delete(k); }catch(e){} } }
+    }
+  }catch(e){}
+  try{ location.reload(); }catch(e){}
+}
 function playClip(hanzi, clip, onFail){
   try{
     const AC=window.AudioContext||window.webkitAudioContext;
@@ -3344,6 +3360,7 @@ function playClip(hanzi, clip, onFail){
     const gaDoor=()=>{
       const btn=document.getElementById("card-speak");
       if(curSrc){ try{curSrc.stop();}catch(e){} curSrc=null; }
+      let herkanst=false;
       const start=buf=>{
         try{
           const src=audioCtx.createBufferSource();
@@ -3351,12 +3368,24 @@ function playClip(hanzi, clip, onFail){
           src.onended=()=>{ if(btn) btn.classList.remove("playing"); };
           if(btn) btn.classList.add("playing");
           curSrc=src; src.start(0);
-        }catch(e){ if(btn) btn.classList.remove("playing"); onFail(); }
+        }catch(e){
+          if(btn) btn.classList.remove("playing");
+          if(!herkanst){
+            herkanst=true;
+            try{ delete bufCache[hanzi]; }catch(e2){}
+            audioCtx.decodeAudioData(b64naarBytes(clip),
+              b=>{ bufCache[hanzi]=b; start(b); },
+              ()=>{ window.laatsteClipFout="decode "+hanzi; onFail(); });
+            return;
+          }
+          window.laatsteClipFout="start "+hanzi+": "+(e&&(e.name||e.message)||e);
+          onFail();
+        }
       };
       if(bufCache[hanzi]) return start(bufCache[hanzi]);
       audioCtx.decodeAudioData(b64naarBytes(clip),
         buf=>{ bufCache[hanzi]=buf; start(buf); },
-        ()=>onFail());
+        e=>{ window.laatsteClipFout="decode "+hanzi+": "+(e&&(e.name||e.message)||"onbekend"); onFail(); });
     };
     if(audioCtx.state!=="running"){
       // Na vergrendelen (vooral iPhone) is de context 'suspended' of 'interrupted';
@@ -3369,6 +3398,7 @@ function playClip(hanzi, clip, onFail){
         if(stap===2){
           try{ if(audioCtx&&audioCtx.close) audioCtx.close().catch(function(){}); }catch(e){}
           try{ audioCtx=new AC(); }catch(e){ onFail(); return; }
+          try{ Object.keys(bufCache).forEach(function(k){ delete bufCache[k]; }); }catch(e){}
         }
         let klaar=false;
         const door=()=>{ if(!klaar){ klaar=true; probeer(); } };
@@ -3419,6 +3449,7 @@ function speak(hanzi){
     let failed=false;
     playClip(hanzi, clip, ()=>{
       if(failed) return; failed=true;
+      try{ toast("🔇 Afspelen mislukt ("+APP_V+(window.laatsteClipFout?(" · "+window.laatsteClipFout):"")+")"); }catch(e){}
       waarschuwGeluid();
     });
     return;
