@@ -379,6 +379,7 @@
 <div id="tabs">
   <button class="tab active" onclick="showTab('flash',this)">🃏 Kaarten</button>
   <button class="tab" onclick="showTab('bakjes',this)">📦 Bakjes</button>
+  <button class="tab" onclick="showTab('luister',this)">🎧 Luister</button>
   <button class="tab" onclick="showTab('quiz',this)">❓ Quiz</button>
   <button class="tab" onclick="showTab('bank',this)">📚 Woordenbank</button>
   <button class="tab" onclick="showTab('chars',this)">字 Karakters</button>
@@ -519,6 +520,24 @@
         <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
       </div>
       <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
+    </div>
+  </div>
+
+  <!-- ── LUISTER ── -->
+  <div id="screen-luister" class="screen">
+    <p style="margin:4px 2px 10px;color:#556;font-size:15px">Kies een groep. Ik lees elk woord voor: eerst het Chinees, dan 5 seconden denktijd, daarna het Nederlands — en zo de hele lijst.</p>
+    <div id="lu-bronnen"></div>
+    <div id="lu-speler" style="display:none">
+      <div id="lu-kop" style="text-align:center;margin:6px 0 10px;color:#667"></div>
+      <div id="lu-kaart" style="background:#fff;border-radius:16px;padding:30px 16px;text-align:center;box-shadow:0 10px 24px -16px rgba(16,24,40,.25)">
+        <div id="lu-main" style="font-size:50px;line-height:1.25"></div>
+        <div id="lu-py" style="color:#c0392b;font-size:20px;margin-top:4px"></div>
+        <div id="lu-nl" style="font-size:24px;margin-top:16px;color:#1a7f37;visibility:hidden">·</div>
+      </div>
+      <div class="schrijf-knoppen" style="margin-top:14px">
+        <button onclick="luVolgende()">⏭️ Volgende</button>
+        <button onclick="luStop()">■ Stop</button>
+      </div>
     </div>
   </div>
 
@@ -1287,7 +1306,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-62";
+const APP_V="v6-63";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -3352,7 +3371,7 @@ async function appVerversen(){
   }catch(e){}
   try{ location.reload(); }catch(e){}
 }
-function playClip(hanzi, clip, onFail){
+function playClip(hanzi, clip, onFail, naKlaar){
   try{
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!AC) return onFail();
@@ -3365,7 +3384,7 @@ function playClip(hanzi, clip, onFail){
         try{
           const src=audioCtx.createBufferSource();
           src.buffer=buf; src.connect(audioCtx.destination);
-          src.onended=()=>{ if(btn) btn.classList.remove("playing"); };
+          src.onended=()=>{ if(btn) btn.classList.remove("playing"); if(naKlaar) naKlaar(); };
           if(btn) btn.classList.add("playing");
           curSrc=src; src.start(0);
         }catch(e){
@@ -3488,6 +3507,99 @@ function speakWord(id,e){
 }
 
 // ─── TABS ─────────────────────────────────────────────────────────────────────
+// ─── 🎧 LUISTER-MODUS ─────────────────────────────────────────────────────────
+const LU_WACHT=5000, LU_NA=1600; // denktijd na Chinees; pauze na Nederlands
+let luSt=null, luNonce=0, luTimers=[];
+function luLater(f,ms){ luTimers.push(setTimeout(f,ms)); }
+function luWisTimers(){ luTimers.forEach(t=>clearTimeout(t)); luTimers=[]; }
+function luGroepen(){
+  const met=l=>l.filter(w=>canSpeak(w.h));
+  const g=[];
+  for(let n=1;n<=6;n++) g.push({naam:"📦 Bakje "+n, lijst:met(words.filter(w=>(w.lb|0)===n))});
+  g.push({naam:"⭐ Bakje", lijst:met(words.filter(w=>w.basket))});
+  g.push({naam:"🔥 Moeilijk", lijst:met(words.filter(w=>w.hard))});
+  g.push({naam:"🟢 Makkelijk", lijst:met(words.filter(w=>w.easy))});
+  g.push({naam:"🎯 Oefenen", lijst:met(words.filter(w=>w.oef))});
+  g.push({naam:"🔊 Alle woorden", lijst:met(words.slice())});
+  return g;
+}
+function luShow(){
+  luStopStil();
+  const el=document.getElementById("lu-bronnen");
+  if(!el) return;
+  el.innerHTML=luGroepen().map((g,i)=>{
+    const n=g.lijst.length;
+    return '<button onclick="luStart('+i+')"'+(n?'':' disabled')+
+      ' style="display:block;width:100%;margin:6px 0;padding:14px 16px;font-size:17px;border-radius:12px;border:1px solid #d9dee6;cursor:pointer;background:'+(n?'#fff':'#f3f4f6')+';text-align:left'+(n?'':';color:#9aa1ab')+'">'+
+      g.naam+' <span style="float:right;color:#8a93a0">'+n+' 🔊</span></button>';
+  }).join("");
+  el.style.display="block";
+  const sp=document.getElementById("lu-speler"); if(sp) sp.style.display="none";
+}
+function luStart(i){
+  const g=luGroepen()[i];
+  if(!g||!g.lijst.length) return;
+  luStopStil();
+  // Nederlandse stem 'wakker maken' binnen de tik (nodig op iPhone)
+  try{ if(window.speechSynthesis&&window.SpeechSynthesisUtterance){ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u); } }catch(e){}
+  luSt={lijst:g.lijst.slice(),idx:0,naam:g.naam};
+  document.getElementById("lu-bronnen").style.display="none";
+  document.getElementById("lu-speler").style.display="block";
+  luStap();
+}
+function spreekNl(txt,klaar){
+  let af=false; const done=()=>{ if(!af){ af=true; if(klaar) klaar(); } };
+  try{
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){ luLater(done,1200); return; }
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(txt);
+    u.lang="nl-NL"; u.rate=0.95;
+    try{ const v=(speechSynthesis.getVoices()||[]).find(x=>(x.lang||"").toLowerCase().indexOf("nl")===0); if(v) u.voice=v; }catch(e){}
+    u.onend=done; u.onerror=done;
+    luLater(done, 2000+txt.length*300); // vangnet: iPhone meldt het einde niet altijd
+    speechSynthesis.speak(u);
+  }catch(e){ done(); }
+}
+function luStap(){
+  if(!luSt) return;
+  const mijn=++luNonce;
+  if(luSt.idx>=luSt.lijst.length){ toast("🎧 "+luSt.naam+" is klaar!"); luStop(); return; }
+  const w=luSt.lijst[luSt.idx];
+  document.getElementById("lu-kop").textContent=luSt.naam+" · woord "+(luSt.idx+1)+" van "+luSt.lijst.length;
+  document.getElementById("lu-main").textContent=w.h||"";
+  document.getElementById("lu-py").textContent=w.p||"";
+  const nl=document.getElementById("lu-nl");
+  nl.textContent=w.nl||"·"; nl.style.visibility="hidden";
+  let verderAf=false;
+  const verder=()=>{
+    if(verderAf||!luSt||mijn!==luNonce) return; verderAf=true;
+    luLater(()=>{ if(!luSt||mijn!==luNonce) return;
+      nl.style.visibility="visible";
+      spreekNl(w.nl||"", ()=>{ if(!luSt||mijn!==luNonce) return;
+        luLater(()=>{ if(!luSt||mijn!==luNonce) return; luSt.idx++; luStap(); }, LU_NA);
+      });
+    }, LU_WACHT);
+  };
+  const clip=AUDIO[w.h]||AUDIO_TTS[w.h];
+  if(clip) playClip(w.h, clip, verder, verder); else verder();
+}
+function luVolgende(){
+  if(!luSt) return;
+  luWisTimers();
+  try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
+  if(curSrc){ try{curSrc.stop();}catch(e){} }
+  luSt.idx++; luStap();
+}
+function luStopStil(){
+  luWisTimers(); luNonce++;
+  if(luSt){
+    luSt=null;
+    try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
+    if(curSrc){ try{curSrc.stop();}catch(e){} curSrc=null; }
+  }
+}
+function luStop(){ luStopStil(); luShow(); }
+
 function showTab(id, btn){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
@@ -3498,6 +3610,7 @@ function showTab(id, btn){
   if(id==="bank")  renderBank();
   if(id==="chars") buildCharDeck();
   if(id==="bakjes") bakjesShow();
+  if(id==="luister") luShow(); else luStopStil();
   if(id==="schrijf"&&!schrState){ if(!herstelSchrijf()) startSchrijf(); }
   if(id==="zn") znShow();
   try{ localStorage.setItem("vocab_tab", id); }catch(e){}
