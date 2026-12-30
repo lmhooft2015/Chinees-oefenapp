@@ -1306,7 +1306,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-63";
+const APP_V="v6-64";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -3672,7 +3672,7 @@ function renderFlash(){
     if(oefArr.length) parts.push("🎯 "+oefArr.length);
     document.getElementById("banner-title").textContent="Mijn bakjes — "+parts.join(" · ");
     const eerste=basket.length?basket:(hardArr.length?hardArr:(easyArr.length?easyArr:oefArr));
-    document.getElementById("banner-words").textContent=eerste.slice(0,5).map(w=>w.h||w.nl).join(" · ")+(eerste.length>5?" · …":"");
+    document.getElementById("banner-words").textContent=eerste.slice(0,5).map(w=>w.h?(w.h+" "+(w.p||"")).trim():w.nl).join(" · ")+(eerste.length>5?" · …":"");
     document.getElementById("banner-btn").style.display=basket.length?"":"none";
     document.getElementById("banner-hard-btn").style.display=hardArr.length?"":"none";
     document.getElementById("banner-easy-btn").style.display=easyArr.length?"":"none";
@@ -3704,7 +3704,7 @@ function renderFlash(){
   const el=document.getElementById("card");
   el.classList.toggle("flipped", flipped);
   const front=flashDir==="cn"?{big:live.h,sub:live.p,lbl:"Chinees"}:{big:live.nl,sub:"",lbl:"Nederlands"};
-  const back =flashDir==="cn"?{big:live.nl,sub:"",lbl:"Nederlands"}:{big:live.h,sub:live.p,lbl:"Chinees"};
+  const back =flashDir==="cn"?{big:live.nl,sub:live.p||"",lbl:"Nederlands"}:{big:live.h,sub:live.p,lbl:"Chinees"};
   const show=flipped?back:front;
   document.getElementById("card-label").textContent=show.lbl;
   const main=document.getElementById("card-main");
@@ -3906,6 +3906,7 @@ function renderBank(){
     document.getElementById("easy-chips").innerHTML=easyArr.map(w=>`
       <span class="chip-e">
         <strong>${w.h||w.nl}</strong>
+        ${w.p?`<span style="color:#c0392b;font-size:11px">${w.p}</span>`:""}
         <span style="color:#888;font-size:11px">${(w.nl||"").split("/")[0].trim()}</span>
         <button class="chip-remove" onclick="removeFromEasy('${w.id}')">✕</button>
       </span>`).join("");
@@ -3918,6 +3919,7 @@ function renderBank(){
     document.getElementById("hard-chips").innerHTML=hardArr.map(w=>`
       <span class="chip-h">
         <strong>${w.h||w.nl}</strong>
+        ${w.p?`<span style="color:#c0392b;font-size:11px">${w.p}</span>`:""}
         <span style="color:#888;font-size:11px">${(w.nl||"").split("/")[0].trim()}</span>
         <button class="chip-remove" onclick="removeFromHard('${w.id}')">✕</button>
       </span>`).join("");
@@ -3930,6 +3932,7 @@ function renderBank(){
     document.getElementById("basket-chips").innerHTML=basket.map(w=>`
       <span class="chip">
         <strong>${w.h||w.nl}</strong>
+        ${w.p?`<span style="color:#c0392b;font-size:11px">${w.p}</span>`:""}
         <span style="color:#888;font-size:11px">${(w.nl||"").split("/")[0].trim()}</span>
         <button class="chip-remove" onclick="removeFromBasket('${w.id}')">✕</button>
       </span>`).join("");
@@ -3943,6 +3946,7 @@ function renderBank(){
     document.getElementById("oef-chips").innerHTML=oefArr.map(w=>`
       <span class="chip-o">
         <strong>${w.h||w.nl}</strong>
+        ${w.p?`<span style="color:#c0392b;font-size:11px">${w.p}</span>`:""}
         <span style="color:#888;font-size:11px">${(w.nl||"").split("/")[0].trim()}</span>
         <button class="chip-remove" onclick="removeFromOef('${w.id}')">✕</button>
       </span>`).join("");
