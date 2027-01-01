@@ -378,7 +378,6 @@
 <!-- TABS -->
 <div id="tabs">
   <button class="tab active" onclick="showTab('flash',this)">🃏 Kaarten</button>
-  <button class="tab" onclick="showTab('bakjes',this)">📦 Bakjes</button>
   <button class="tab" onclick="showTab('luister',this)">🎧 Luister</button>
   <button class="tab" onclick="showTab('quiz',this)">❓ Quiz</button>
   <button class="tab" onclick="showTab('bank',this)">📚 Woordenbank</button>
@@ -393,6 +392,11 @@
 
   <!-- ── FLASHKAARTEN ── -->
   <div id="screen-flash" class="screen active">
+    <div id="kaart-modus" style="display:flex;gap:8px;margin:0 0 10px">
+      <button id="km-vrij" onclick="kaartModus('vrij')">🃏 Vrij oefenen</button>
+      <button id="km-bakjes" onclick="kaartModus('bakjes')">📦 Bakjes</button>
+    </div>
+    <div id="flash-vrij">
     <div id="basket-banner">
       <div id="banner-info">
         <div id="banner-title">⭐ Mijn Bakje</div>
@@ -432,6 +436,34 @@
       <button id="mastered-btn" onclick="toggleMasteredCard()" style="display:none">Markeer</button>
       <button class="nav-btn" id="next-btn" onclick="nextCard()">Volgende →</button>
     </div>
+    </div><!-- /flash-vrij -->
+    <div id="flash-bakjes" style="display:none">
+    <div class="controls">
+      <select id="bakjes-bron" onchange="bakjesBronWissel()" style="flex:1"></select>
+      <button class="btn-sm" id="bk-dir-btn" onclick="bkDirWissel()" style="display:none">🇨🇳→🇳🇱</button>
+    </div>
+    <div id="bakjes-overzicht"></div>
+    <div id="bakjes-oefen" style="display:none">
+      <div id="bk-kop"></div>
+      <div id="bk-kaart" onclick="bkFlip()">
+        <div id="bk-label">Chinees</div>
+        <div id="bk-main"></div>
+        <div id="bk-sub"></div>
+        <div id="bk-onder" class="verborgen"></div>
+        <button class="btn-sm" id="bk-speak" onclick="bkSpeelEv(event)">🔊 Uitspraak</button>
+        <div id="bk-tip">Tik om te onthullen →</div>
+      </div>
+      <div class="schrijf-knoppen" id="bk-acties">
+        <button id="bk-promo" onclick="bkPromoveer()"></button>
+        <button id="bk-terug1" onclick="bkTerugNaar1()">↩️ Naar bakje 1</button>
+      </div>
+      <div class="schrijf-knoppen" id="bk-nav">
+        <button id="bk-vorige" onclick="bkVorige()">← Vorige</button>
+        <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
+      </div>
+      <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
+    </div>
+    </div><!-- /flash-bakjes -->
   </div>
 
   <!-- ── QUIZ ── -->
@@ -491,35 +523,6 @@
       <div id="paren-resultaat" class="pr-klaarkaart"></div>
       <button id="paren-opnieuw" onclick="startParen()">▶ Nog een keer</button>
       <button id="paren-anders" onclick="stopParen()">Andere selectie</button>
-    </div>
-  </div>
-
-  <!-- ── 📦 BAKJES ── -->
-  <div id="screen-bakjes" class="screen">
-    <div class="controls">
-      <select id="bakjes-bron" onchange="bakjesBronWissel()" style="flex:1"></select>
-      <button class="btn-sm" id="bk-dir-btn" onclick="bkDirWissel()" style="display:none">🇨🇳→🇳🇱</button>
-    </div>
-    <div id="bakjes-overzicht"></div>
-    <div id="bakjes-oefen" style="display:none">
-      <div id="bk-kop"></div>
-      <div id="bk-kaart" onclick="bkFlip()">
-        <div id="bk-label">Chinees</div>
-        <div id="bk-main"></div>
-        <div id="bk-sub"></div>
-        <div id="bk-onder" class="verborgen"></div>
-        <button class="btn-sm" id="bk-speak" onclick="bkSpeelEv(event)">🔊 Uitspraak</button>
-        <div id="bk-tip">Tik om te onthullen →</div>
-      </div>
-      <div class="schrijf-knoppen" id="bk-acties">
-        <button id="bk-promo" onclick="bkPromoveer()"></button>
-        <button id="bk-terug1" onclick="bkTerugNaar1()">↩️ Naar bakje 1</button>
-      </div>
-      <div class="schrijf-knoppen" id="bk-nav">
-        <button id="bk-vorige" onclick="bkVorige()">← Vorige</button>
-        <button id="bk-volgende" onclick="bkVolgende()">Volgende →</button>
-      </div>
-      <div style="text-align:center;margin-top:14px"><button class="btn-sm" onclick="bkStop()">■ Stop — terug naar bakjes</button></div>
     </div>
   </div>
 
@@ -1310,7 +1313,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-65";
+const APP_V="v6-66";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -4341,16 +4344,31 @@ try{ document.addEventListener("visibilitychange",function(){
   }
 }); }catch(e){}
 
+// ─── Kaarten-modus: vrij oefenen of 📦 bakjes, samen op één tab ───────────────
+let kaartM="vrij";
+try{ kaartM=(localStorage.getItem("vocab_kaart_modus")==="bakjes")?"bakjes":"vrij"; }catch(e){}
+function kaartModus(m, stil){
+  kaartM=(m==="bakjes")?"bakjes":"vrij";
+  try{ localStorage.setItem("vocab_kaart_modus", kaartM); }catch(e){}
+  const v=document.getElementById("flash-vrij"), b=document.getElementById("flash-bakjes");
+  if(v) v.style.display=(kaartM==="vrij")?"":"none";
+  if(b) b.style.display=(kaartM==="bakjes")?"":"none";
+  const basis="flex:1;padding:10px 6px;border-radius:10px;font-size:15px;cursor:pointer;";
+  const kv=document.getElementById("km-vrij"), kb=document.getElementById("km-bakjes");
+  if(kv) kv.style.cssText=basis+(kaartM==="vrij"?"border:1px solid #1f2937;background:#1f2937;color:#fff;font-weight:600":"border:1px solid #d9dee6;background:#fff;color:#334");
+  if(kb) kb.style.cssText=basis+(kaartM==="bakjes"?"border:1px solid #1f2937;background:#1f2937;color:#fff;font-weight:600":"border:1px solid #d9dee6;background:#fff;color:#334");
+  if(!stil){ if(kaartM==="bakjes") bakjesShow(); else renderFlash(); }
+}
+
 function showTab(id, btn){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
   document.getElementById("screen-"+id).classList.add("active");
   btn.classList.add("active");
-  if(id==="flash") renderFlash();
+  if(id==="flash"){ if(kaartM==="bakjes") bakjesShow(); else renderFlash(); }
   if(id==="quiz")  {initQuizSelects(); newQuestion();}
   if(id==="bank")  renderBank();
   if(id==="chars") buildCharDeck();
-  if(id==="bakjes") bakjesShow();
   if(id==="luister") luShow(); else luStopStil();
   if(id==="schrijf"&&!schrState){ if(!herstelSchrijf()) startSchrijf(); }
   if(id==="zn") znShow();
@@ -5995,6 +6013,10 @@ try{
     if(tabKnop) showTab(vorigeTab, tabKnop);
   }
 }catch(e){}
+// Kaarten en bakjes delen nu één tab: wie op de oude 📦-tab zat, start in de bakjes-modus
+try{ if(localStorage.getItem("vocab_tab")==="bakjes"){ localStorage.setItem("vocab_tab","flash"); localStorage.setItem("vocab_kaart_modus","bakjes"); kaartM="bakjes"; } }catch(e){}
+kaartModus(kaartM, true);
+if(kaartM==="bakjes") bakjesShow();
 (function(){const mb=document.getElementById("mic-btn"); if(mb) mb.classList.toggle("aan",alleenMic);})();
 if(!herstelFlash()) buildDeck();
 renderBank();
