@@ -1224,7 +1224,7 @@ const STARTER=[
 {p:"Wǒ lái",h:"我来",nl:"laat mij maar / ik doe het",cat:"Uitdrukkingen"},
 ];
 
-const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","📦 Bakje 1","📦 Bakje 2","📦 Bakje 3","📦 Bakje 4","📦 Bakje 5","📦 Bakje 6","Basis","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
+const CATS=["Alle","⭐ Bakje","🔥 Moeilijk","🟢 Makkelijk","🎯 Oefenen","✳️ Nog in te delen","📦 Bakje 1","📦 Bakje 2","📦 Bakje 3","📦 Bakje 4","📦 Bakje 5","📦 Bakje 6","Basis","Tijd","School","Werk","Dagelijks","Werkwoorden","Plaatsen","Eten","Personen","Uitdrukkingen","Zinnen"];
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let words=[], deck=[], deckIdx=0, flipped=false, flashDir="cn", skipMastered=false;
@@ -1313,7 +1313,7 @@ function naLoad(){ touchedSinceLoad=false; pendingSave=false; }
 
 // ── ACCOUNT-OPSLAG: bakjes en woorden bewaard op je Claude-account ───────────
 // Overleeft elke app-update en werkt op al je apparaten (zelfde account).
-const APP_V="v6-66";
+const APP_V="v6-67";
 let cloudRef=null, cloudTimer=null, cloudBusy=false, cloudDirty=false;
 const touchedIds=new Set();  // woorden die de gebruiker DEZE sessie heeft aangeraakt — winnen altijd van binnenkomende kopieën
 let pendingSave=false, lastCloudT=0;
@@ -1612,6 +1612,7 @@ function getPool(cat){
   if(cat==="🔥 Moeilijk") return basis.filter(w=>w.hard);
   if(cat==="🟢 Makkelijk") return basis.filter(w=>w.easy);
   if(cat==="🎯 Oefenen") return basis.filter(w=>w.oef);
+  if(cat==="✳️ Nog in te delen") return basis.filter(w=>!w.basket&&!w.hard&&!w.easy&&!w.oef&&!w.mastered);
   if(cat==="📦 Bakje 1") return basis.filter(w=>(w.lb|0)===1);
   if(cat==="📦 Bakje 2") return basis.filter(w=>(w.lb|0)===2);
   if(cat==="📦 Bakje 3") return basis.filter(w=>(w.lb|0)===3);
@@ -4712,7 +4713,7 @@ function renderBank(){
   } else op.classList.remove("show");
   // Filter
   const filtered=micBasis().filter(w=>{
-    const mc=showBasketOnly?w.basket:bankCatFilter==="⭐ Bakje"?w.basket:bankCatFilter==="🔥 Moeilijk"?w.hard:bankCatFilter==="🟢 Makkelijk"?w.easy:bankCatFilter==="🎯 Oefenen"?w.oef:bankCatFilter==="Alle"?true:w.cat===bankCatFilter;
+    const mc=showBasketOnly?w.basket:bankCatFilter==="⭐ Bakje"?w.basket:bankCatFilter==="🔥 Moeilijk"?w.hard:bankCatFilter==="🟢 Makkelijk"?w.easy:bankCatFilter==="🎯 Oefenen"?w.oef:bankCatFilter==="✳️ Nog in te delen"?(!w.basket&&!w.hard&&!w.easy&&!w.oef&&!w.mastered):bankCatFilter==="Alle"?true:w.cat===bankCatFilter;
     return mc&&(!search||w.h?.includes(search)||w.p?.toLowerCase().includes(search)||w.nl?.toLowerCase().includes(search));
   });
   document.getElementById("word-count").textContent=filtered.length+" woorden · "+filtered.filter(w=>w.mastered).length+" beheerst"+(alleenMic?" · 🎤 alleen ingesproken":"");
